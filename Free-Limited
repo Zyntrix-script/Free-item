@@ -289,7 +289,8 @@ wearingFrame.ClipsDescendants = true
 Instance.new("UICorner", wearingFrame)
 
 local currentAssetType
-local currentIsLayeredClothingTab = false local avatarAssetTypeByName = {}
+local currentIsLayeredClothingTab = false
+local avatarAssetTypeByName = {}
 pcall(function()
     for _, enumItem in ipairs(Enum.AvatarAssetType:GetEnumItems()) do
         avatarAssetTypeByName[enumItem.Name] = enumItem
@@ -670,11 +671,19 @@ local animPackCardIds = {}
 local loadMore
 local AutoSaveOutfit
 local updateWearing
-local currentQuery = "" local catalogAdvancedFilters = { includeOffSale = false, creatorName = "", sortType = "Relevance" }
+local currentQuery = ""
+local catalogAdvancedFilters = { includeOffSale = false, creatorName = "", sortType = "Relevance" }
 currentAssetType = Enum.AvatarAssetType.Shirt
 local loading = false
 
-local BundlesContainer = game:GetObjects(getcustomasset("RBundles.rbxmx"))[1]
+local BundlesContainer
+local __bundlesOk, __bundlesErr = pcall(function()
+    BundlesContainer = game:GetObjects(getcustomasset("RBundles.rbxmx"))[1]
+end)
+if not __bundlesOk or not BundlesContainer then
+    warn("[Zyntrix-VN] BundlesContainer load failed: " .. tostring(__bundlesErr))
+    BundlesContainer = Instance.new("Folder")
+end
 
 local BodyColors = {
     Color3.fromRGB(255,205,148), Color3.fromRGB(255,220,177), Color3.fromRGB(255,235,205),
@@ -804,15 +813,12 @@ end
 
 local function tryOn(item, targetCharacter)
     if sharedEnv.__RobCatalogRunGeneration ~= thisRunGeneration then return end
-
     local character = targetCharacter or player.Character or player.CharacterAdded:Wait()
     local typeName = tostring(item.AssetType):match("([^%.]+)$") or tostring(item.AssetType)
     local originalTypeName = typeName
-
     for _, child in ipairs(character:GetChildren()) do
         if child:GetAttribute("CatalogId") == item.Id then return end
     end
-
     local head = character:FindFirstChild("Head")
     if head then
         local mesh = head:FindFirstChildOfClass("SpecialMesh")
@@ -824,7 +830,6 @@ local function tryOn(item, targetCharacter)
         if not humanoid or humanoid.RigType ~= Enum.HumanoidRigType.R15 then return end
         local bundleId = tonumber(item.BundleId or item.bundleId)
         if not bundleId then return end
-
         local loaded, donorOrError = pcall(function()
             local details = AssetService:GetBundleDetailsAsync(bundleId)
             local outfitId
@@ -837,18 +842,15 @@ local function tryOn(item, targetCharacter)
             description:Destroy()
             return donor
         end)
-
         if not loaded or not donorOrError then return end
         local donor = donorOrError
         local donorHead = donor:FindFirstChild("Head")
         local oldHead = character:FindFirstChild("Head")
         local torso = character:FindFirstChild("UpperTorso")
-
         if not donorHead or not donorHead:IsA("BasePart") or not oldHead or not oldHead:IsA("BasePart") or not torso or not torso:IsA("BasePart") then
             donor:Destroy()
             return
         end
-
         local newHead = donorHead:Clone()
         donor:Destroy()
         if not sharedEnv.__RobCatalogOriginalHeadPart then
@@ -865,7 +867,6 @@ local function tryOn(item, targetCharacter)
         newHead:SetAttribute("CatalogId", tonumber(item.Id) or item.Id)
         newHead:SetAttribute("DisplayName", tostring(item.Name or "Dynamic Head"))
         newHead:SetAttribute("DynamicHeadBundleId", bundleId)
-
         local oldNeck = character:FindFirstChild("Neck", true)
         local torsoAttachment = torso:FindFirstChild("NeckRigAttachment")
         local headAttachment = newHead:FindFirstChild("NeckRigAttachment")
@@ -888,7 +889,9 @@ local function tryOn(item, targetCharacter)
         if updateWearing then updateWearing() end
         if AutoSaveOutfit then AutoSaveOutfit() end
         return
-    end     if typeName:sub(1, 8) == "Layered_" then
+    end
+
+    if typeName:sub(1, 8) == "Layered_" then
         local humanoid = character:FindFirstChildOfClass("Humanoid")
         if not humanoid or humanoid.RigType ~= Enum.HumanoidRigType.R15 then return end
         typeName = typeName:sub(9)
@@ -898,15 +901,8 @@ local function tryOn(item, targetCharacter)
         return game:GetObjects("rbxassetid://" .. tostring(item.Id))[1]
     end)
     if not ok or not asset then return end
-
-    if sharedEnv.__RobCatalogRunGeneration ~= thisRunGeneration then
-        asset:Destroy()
-        return
-    end
-    if targetCharacter and (player.Character ~= character or not character.Parent) then
-        asset:Destroy()
-        return
-    end
+    if sharedEnv.__RobCatalogRunGeneration ~= thisRunGeneration then asset:Destroy(); return end
+    if targetCharacter and (player.Character ~= character or not character.Parent) then asset:Destroy(); return end
 
     local function replaceClass(className)
         for _, child in ipairs(character:GetChildren()) do
@@ -979,7 +975,6 @@ local function tryOn(item, targetCharacter)
         accessory:SetAttribute("CatalogId", item.Id)
         accessory:SetAttribute("DisplayName", item.Name)
         accessory:SetAttribute("CatalogAssetType", originalTypeName)
-
         if originalTypeName:sub(1, 8) == "Layered_" then
             local layeredAssetTypeName = originalTypeName:sub(9)
             pcall(function()
@@ -992,9 +987,7 @@ local function tryOn(item, targetCharacter)
                 end
             end)
         end
-
         accessory.Parent = character
-
         local handle = accessory:FindFirstChild("Handle")
         if handle and handle:IsA("BasePart") then
             local accessoryAttachment = handle:FindFirstChildWhichIsA("Attachment")
@@ -1037,7 +1030,6 @@ local function tryOn(item, targetCharacter)
             handle.CanCollide = false
         end
     end
-
     if updateWearing then updateWearing() end
     if AutoSaveOutfit then AutoSaveOutfit() end
 end
@@ -1077,18 +1069,15 @@ updateWearing = function()
     refreshWearingViewport()
     local character = player.Character
     if not character then return end
-
     for _, v in ipairs(wearingScroll:GetChildren()) do
         if v:IsA("Frame") then v:Destroy() end
     end
-
     local function addRow(instance, name)
         local row = Instance.new("Frame")
         row.Size = UDim2.new(1, -5, 0, 32)
         row.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
         row.Parent = wearingScroll
         Instance.new("UICorner", row)
-
         local label = Instance.new("TextLabel")
         label.Size = UDim2.new(0.65, 0, 1, 0)
         label.BackgroundTransparency = 1
@@ -1096,7 +1085,6 @@ updateWearing = function()
         label.TextScaled = true
         label.TextColor3 = Color3.new(1, 1, 1)
         label.Parent = row
-
         local remove = Instance.new("TextButton")
         remove.Size = UDim2.new(0.35, -5, 0.8, 0)
         remove.Position = UDim2.new(0.65, 2, 0.1, 0)
@@ -1107,7 +1095,6 @@ updateWearing = function()
         remove.TextColor3 = Color3.new(1, 1, 1)
         remove.Parent = row
         Instance.new("UICorner", remove)
-
         remove.MouseButton1Click:Connect(function()
             if instance:IsA("Accessory") then
                 instance:Destroy()
@@ -1134,7 +1121,6 @@ updateWearing = function()
             AutoSaveOutfit()
         end)
     end
-
     for _, v in ipairs(character:GetChildren()) do
         if v:IsA("Accessory") then
             addRow(v, v:GetAttribute("DisplayName") or v.Name)
@@ -1148,7 +1134,6 @@ updateWearing = function()
             addRow(v, v:GetAttribute("DisplayName") or v.Name)
         end
     end
-
     local head = character:FindFirstChild("Head")
     if head then
         if head:GetAttribute("DynamicHeadBundleId") then
@@ -1159,9 +1144,7 @@ updateWearing = function()
             addRow(mesh, mesh:GetAttribute("DisplayName") or "Head")
         end
     end
-end
-
-local function getOriginalAvatarItemKey(item)
+end local function getOriginalAvatarItemKey(item)
     if not item or item:GetAttribute("CatalogId") ~= nil or item:GetAttribute("CatalogManaged") == true then
         return nil
     end
@@ -1194,15 +1177,14 @@ end
 local function GetCurrentOutfit()
     local character = player.Character
     if not character then return nil end
-
     local data = {
         Accessories = {}, Clothes = {}, Meshes = {}, BodyColors = {},
         OriginalAvatarItems = {}, LayeredItems = {}, Face = nil,
         RigType = (character:FindFirstChildOfClass("Humanoid") and character:FindFirstChildOfClass("Humanoid").RigType == Enum.HumanoidRigType.R15) and "R15" or "R6"
-    }     for _, layeredItem in pairs(equippedLayeredItems) do
+    }
+    for _, layeredItem in pairs(equippedLayeredItems) do
         table.insert(data.LayeredItems, layeredItem)
     end
-
     for _, v in ipairs(character:GetChildren()) do
         local originalKey = getOriginalAvatarItemKey(v)
         if originalKey then table.insert(data.OriginalAvatarItems, originalKey) end
@@ -1228,13 +1210,11 @@ local function GetCurrentOutfit()
             table.insert(data.Meshes, { Bundle = v:GetAttribute("BundleName"), Name = v.Name, BodyPart = v.BodyPart.Name })
         end
     end
-
     for _, part in ipairs(character:GetChildren()) do
         if part:IsA("BasePart") then
             data.BodyColors[part.Name] = { part.Color.R, part.Color.G, part.Color.B }
         end
     end
-
     data.AnimationSlots = {}
     local animateForSave = character:FindFirstChild("Animate")
     if animateForSave then
@@ -1250,7 +1230,6 @@ local function GetCurrentOutfit()
             end
         end
     end
-
     if bodyBundleAutoRestoreState then
         data.BodyBundleState = {
             Id = bodyBundleAutoRestoreState.Id,
@@ -1258,7 +1237,6 @@ local function GetCurrentOutfit()
             HipHeight = bodyBundleAutoRestoreState.HipHeight
         }
     end
-
     local head = character:FindFirstChild("Head")
     if head then
         local faceDecal = head:FindFirstChild("face")
@@ -1266,7 +1244,6 @@ local function GetCurrentOutfit()
             data.Face = { Id = tonumber(faceDecal:GetAttribute("CatalogId")), Name = tostring(faceDecal:GetAttribute("DisplayName") or "Face") }
         end
     end
-
     if head and head:GetAttribute("CatalogId") and head:GetAttribute("DynamicHeadBundleId") then
         data.DynamicHead = {
             Id = tonumber(head:GetAttribute("CatalogId")),
@@ -1274,7 +1251,6 @@ local function GetCurrentOutfit()
             BundleId = tonumber(head:GetAttribute("DynamicHeadBundleId"))
         }
     end
-
     if head then
         local mesh = head:FindFirstChildOfClass("SpecialMesh")
         if mesh and mesh ~= originalHeadMesh then
@@ -1287,7 +1263,6 @@ local function GetCurrentOutfit()
             }
         end
     end
-
     return data
 end
 
@@ -1307,7 +1282,6 @@ local function restoreAccessoryStudioTransform(accessory, saved)
     pcall(function() color = HttpService:JSONDecode(saved.StudioColor or "[255,255,255]") end)
     local handle = accessory:FindFirstChild("Handle")
     if not handle or not handle:IsA("BasePart") then return end
-
     for _, descendant in ipairs(accessory:GetDescendants()) do
         if descendant:IsA("BasePart") then
             descendant.Size = descendant.Size * scale
@@ -1329,7 +1303,6 @@ local function restoreAccessoryStudioTransform(accessory, saved)
             end
         end
     end
-
     local attachment = handle:FindFirstChildWhichIsA("Attachment", true)
     local bodyAttachment, bodyPart
     if attachment and player.Character then
@@ -1344,7 +1317,6 @@ local function restoreAccessoryStudioTransform(accessory, saved)
             end
         end
     end
-
     if bodyAttachment and bodyPart then
         local offset = CFrame.new(
             (tonumber(position[1]) or 0) / 100,
@@ -1367,7 +1339,6 @@ local function restoreAccessoryStudioTransform(accessory, saved)
         weld.Part1 = bodyPart
         weld.Parent = handle
     end
-
     accessory:SetAttribute("AccessoryStudioModified", true)
     accessory:SetAttribute("AccessoryStudioScale", scale)
     accessory:SetAttribute("AccessoryStudioPosition", HttpService:JSONEncode(position))
@@ -1379,36 +1350,29 @@ end
 local function LoadSavedOutfit(data)
     if sharedEnv.__RobCatalogRunGeneration ~= thisRunGeneration then return end
     if type(data) ~= "table" then return end
-
     local currentCharacter = player.Character
     local currentHumanoid = currentCharacter and currentCharacter:FindFirstChildOfClass("Humanoid")
     local savedNeedsR15 = data.RigType == "R15"
         or data.DynamicHead ~= nil
         or data.BodyBundleState ~= nil
         or (type(data.LayeredItems) == "table" and #data.LayeredItems > 0)
-
     if savedNeedsR15 and currentHumanoid and currentHumanoid.RigType ~= Enum.HumanoidRigType.R15 then
         pendingDynamicHeadRestore = nil
         return
     end
-
     restoreGeneration += 1
     local thisRestoreGeneration = restoreGeneration
-
     data.Accessories = data.Accessories or {}
     data.Clothes = data.Clothes or {}
     data.Meshes = data.Meshes or {}
-
     local character = player.Character or player.CharacterAdded:Wait()
     isRestoringOutfit = true
-
     for _, v in ipairs(character:GetChildren()) do
         if (v:IsA("Accessory") or v:IsA("Shirt") or v:IsA("Pants") or v:IsA("ShirtGraphic") or v:IsA("CharacterMesh"))
             and (v:GetAttribute("CatalogId") ~= nil or v:GetAttribute("CatalogManaged") == true) then
             v:Destroy()
         end
     end
-
     if type(data.OriginalAvatarItems) == "table" then
         local desiredCounts = {}
         for _, key in ipairs(data.OriginalAvatarItems) do
@@ -1429,14 +1393,12 @@ local function LoadSavedOutfit(data)
             end
         end
     end
-
     local head = character:FindFirstChild("Head")
     if head then
         local mesh = head:FindFirstChildOfClass("SpecialMesh")
         if mesh then mesh:Destroy() end
         if originalHeadMesh then originalHeadMesh:Clone().Parent = head end
     end
-
     if data.DynamicHead and data.DynamicHead.Id and data.DynamicHead.BundleId then
         if sharedEnv.__RobCatalogRunGeneration ~= thisRunGeneration or thisRestoreGeneration ~= restoreGeneration or player.Character ~= character then
             if thisRestoreGeneration == restoreGeneration then isRestoringOutfit = false end
@@ -1451,11 +1413,9 @@ local function LoadSavedOutfit(data)
     else
         pendingDynamicHeadRestore = nil
     end
-
     if data.Face and data.Face.Id then
         tryOn({ Id = data.Face.Id, Name = data.Face.Name or "Face", AssetType = "Face" }, character)
     end
-
     if data.Clothes.Shirt then
         if sharedEnv.__RobCatalogRunGeneration ~= thisRunGeneration or thisRestoreGeneration ~= restoreGeneration or player.Character ~= character then
             if thisRestoreGeneration == restoreGeneration then isRestoringOutfit = false end
@@ -1463,7 +1423,6 @@ local function LoadSavedOutfit(data)
         end
         tryOn({ Id = data.Clothes.Shirt, Name = "Shirt", AssetType = "Shirt" }, character)
     end
-
     if data.Clothes.Pants then
         if sharedEnv.__RobCatalogRunGeneration ~= thisRunGeneration or thisRestoreGeneration ~= restoreGeneration or player.Character ~= character then
             if thisRestoreGeneration == restoreGeneration then isRestoringOutfit = false end
@@ -1471,7 +1430,6 @@ local function LoadSavedOutfit(data)
         end
         tryOn({ Id = data.Clothes.Pants, Name = "Pants", AssetType = "Pants" }, character)
     end
-
     if data.Clothes.TShirt then
         if sharedEnv.__RobCatalogRunGeneration ~= thisRunGeneration or thisRestoreGeneration ~= restoreGeneration or player.Character ~= character then
             if thisRestoreGeneration == restoreGeneration then isRestoringOutfit = false end
@@ -1479,7 +1437,6 @@ local function LoadSavedOutfit(data)
         end
         tryOn({ Id = data.Clothes.TShirt, Name = "T-Shirt", AssetType = "TShirt" }, character)
     end
-
     for _, acc in ipairs(data.Accessories) do
         if sharedEnv.__RobCatalogRunGeneration ~= thisRunGeneration or thisRestoreGeneration ~= restoreGeneration or player.Character ~= character then
             isRestoringOutfit = false
@@ -1497,7 +1454,6 @@ local function LoadSavedOutfit(data)
             end
         end
     end
-
     equippedLayeredItems = {}
     for _, layeredItem in ipairs(data.LayeredItems or {}) do
         if sharedEnv.__RobCatalogRunGeneration ~= thisRunGeneration or thisRestoreGeneration ~= restoreGeneration or player.Character ~= character then
@@ -1506,14 +1462,12 @@ local function LoadSavedOutfit(data)
         end
         tryOn({ Id = layeredItem.Id, Name = layeredItem.Name, AssetType = layeredItem.AssetType }, character)
     end
-
     if data.BodyColors then
         for partName, color in pairs(data.BodyColors) do
             local part = character:FindFirstChild(partName)
             if part then part.Color = Color3.new(color[1], color[2], color[3]) end
         end
     end
-
     if data.Meshes then
         for _, meshInfo in ipairs(data.Meshes) do
             local folder = BundlesContainer:FindFirstChild(meshInfo.Bundle)
@@ -1527,7 +1481,6 @@ local function LoadSavedOutfit(data)
             end
         end
     end
-
     if data.HeadMesh then
         local head = character:FindFirstChild("Head")
         if head then
@@ -1542,13 +1495,14 @@ local function LoadSavedOutfit(data)
             mesh.Parent = head
         end
     end
-
     if sharedEnv.__RobCatalogRunGeneration == thisRunGeneration and thisRestoreGeneration == restoreGeneration then
         isRestoringOutfit = false
         updateWearing()
         AutoSaveOutfit()
     end
-end local function openBundle(folder)
+end
+
+local function openBundle(folder)
     bundleFrame.Visible = true
     bundleTitle.Text = folder.Name
     for _, v in ipairs(bundleScroll:GetChildren()) do
@@ -1576,16 +1530,13 @@ local function attachAccessoryToPreview(character, accessory)
         accessory:Destroy()
         return false
     end
-
     handle.Anchored = true
     handle.CanCollide = false
     accessory.Parent = character
-
     local accessoryAttachment
     for _, d in ipairs(handle:GetDescendants()) do
         if d:IsA("Attachment") then accessoryAttachment = d; break end
     end
-
     if accessoryAttachment then
         local bodyPart, bodyAttachment
         for _, d in ipairs(character:GetDescendants()) do
@@ -1611,7 +1562,6 @@ local function attachAccessoryToPreview(character, accessory)
             return true, bodyPart, bodyAttachment, accessoryAttachment, weld
         end
     end
-
     local head = character:FindFirstChild("Head")
     if head then
         handle.CFrame = head.CFrame
@@ -1633,7 +1583,6 @@ local function applyItemToPreview(previewCharacter, item)
     end)
     if not ok or not asset then return end
     local humanoid = previewCharacter:FindFirstChildOfClass("Humanoid")
-
     if asset:IsA("Accessory") then
         attachAccessoryToPreview(previewCharacter, asset)
     elseif asset:IsA("Shirt") then
@@ -1699,7 +1648,6 @@ local activeCatalogPreviewClear = nil
 
 local function addItem(item)
     local previewSequence = 0
-
     if currentIsLayeredClothingTab then
         local rawType = tostring(item.AssetType or ""):match("([^%.]+)$") or tostring(item.AssetType or "")
         if rawType == "" and tonumber(item.AssetTypeId) then
@@ -1712,15 +1660,12 @@ local function addItem(item)
         end
         if rawType ~= "" then item.AssetType = "Layered_" .. rawType end
     end
-
     local button = Instance.new("ImageButton")
     button.Size = UDim2.new(0, 100, 0, 120)
     button.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
     button.Parent = scroll
-
     local imgCorner = Instance.new("UICorner", button)
     imgCorner.CornerRadius = UDim.new(0, 8)
-
     local image = Instance.new("ImageLabel")
     image.Name = "CatalogThumbnail"
     image.Size = UDim2.new(1, -10, 0, 90)
@@ -1729,10 +1674,8 @@ local function addItem(item)
     image.Image = "rbxthumb://type=Asset&id=" .. item.Id .. "&w=150&h=150"
     image.ScaleType = Enum.ScaleType.Fit
     image.Parent = button
-
     local imageCorner = Instance.new("UICorner", image)
     imageCorner.CornerRadius = UDim.new(0, 8)
-
     local text = Instance.new("TextLabel")
     text.Name = "name"
     text.Size = UDim2.new(1, -4, 0, 20)
@@ -1742,10 +1685,8 @@ local function addItem(item)
     text.TextColor3 = Color3.new(1, 1, 1)
     text.Text = item.Name
     text.Parent = button
-
     local textCorner = Instance.new("UICorner", text)
     textCorner.CornerRadius = UDim.new(0, 6)
-
     local favoriteButton = Instance.new("ImageButton")
     favoriteButton.Name = "FavoriteButton"
     favoriteButton.Size = UDim2.new(0, 22, 0, 22)
@@ -1755,20 +1696,17 @@ local function addItem(item)
     favoriteButton.ScaleType = Enum.ScaleType.Fit
     favoriteButton.ZIndex = 5
     favoriteButton.Parent = button
-
     favoriteButton.MouseButton1Click:Connect(function()
         toggleFavorite(item)
         if favoriteButton.Parent then
             favoriteButton.Image = isFavorited(item) and FAVORITE_ON_IMAGE or FAVORITE_OFF_IMAGE
         end
     end)
-
     local activeViewport
     local activeWorld
     local activeCamera
     local rotationConnection
     local tryBtn
-
     local function clearCardPreview()
         if rotationConnection then
             rotationConnection:Disconnect()
@@ -1780,15 +1718,12 @@ local function addItem(item)
         image.Visible = true
         if tryBtn then tryBtn:Destroy(); tryBtn = nil end
     end
-
     local function clearActivePreview()
         previewSequence += 1
         clearCardPreview()
     end
-
     local function showCardPreview(sequence)
         if sequence ~= previewSequence or not button.Parent then return end
-
         activeViewport = Instance.new("ViewportFrame")
         activeViewport.Name = "ItemAvatarPreview"
         activeViewport.Size = UDim2.new(1, -10, 0, 90)
@@ -1797,27 +1732,21 @@ local function addItem(item)
         activeViewport.Ambient = Color3.fromRGB(200, 200, 200)
         activeViewport.LightColor = Color3.fromRGB(255, 255, 255)
         activeViewport.Parent = button
-
         image.Visible = false
-
         activeWorld = Instance.new("WorldModel")
         activeWorld.Parent = activeViewport
-
         activeCamera = Instance.new("Camera")
         activeCamera.FieldOfView = 35
         activeCamera.Parent = activeViewport
         activeViewport.CurrentCamera = activeCamera
-
         local character = player.Character
         if not character then character = player.CharacterAdded:Wait() end
         if sequence ~= previewSequence or not button.Parent then return end
-
         local wasArchivable = character.Archivable
         character.Archivable = true
         local clone = character:Clone()
         character.Archivable = wasArchivable
         if not clone then return end
-
         for _, descendant in ipairs(clone:GetDescendants()) do
             if descendant:IsA("Script") or descendant:IsA("LocalScript") or descendant:IsA("Animator") then
                 descendant:Destroy()
@@ -1827,26 +1756,20 @@ local function addItem(item)
                 descendant.LocalTransparencyModifier = 0
             end
         end
-
         local humanoid = clone:FindFirstChildOfClass("Humanoid")
         if humanoid then
             humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
             humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
         end
-
         clone.Parent = activeWorld
         local root = clone:FindFirstChild("HumanoidRootPart")
         clone:PivotTo(CFrame.new(0, 0, 0) * CFrame.Angles(0, math.rad(180), 0))
-
         local boxCFrame, boxSize = clone:GetBoundingBox()
         clone:PivotTo(CFrame.new(-boxCFrame.Position) * clone:GetPivot())
-
         applyItemToPreview(clone, item)
-
         boxCFrame, boxSize = clone:GetBoundingBox()
         clone:PivotTo(CFrame.new(-boxCFrame.Position) * clone:GetPivot())
         boxCFrame, boxSize = clone:GetBoundingBox()
-
         local focus = Vector3.new(0, boxSize.Y * 0.03, 0)
         local viewportHeight = math.max(activeViewport.AbsoluteSize.Y, 90)
         local viewportWidth = math.max(activeViewport.AbsoluteSize.X, 90)
@@ -1856,9 +1779,7 @@ local function addItem(item)
         local distanceForHeight = (boxSize.Y * 0.62) / math.tan(verticalFov / 2)
         local distanceForWidth = (boxSize.X * 0.62) / math.tan(horizontalFov / 2)
         local distance = math.max(distanceForHeight, distanceForWidth, boxSize.Z * 1.5, 3.5)
-
         activeCamera.CFrame = CFrame.lookAt(focus + Vector3.new(0, boxSize.Y * 0.015, -distance), focus)
-
         local basePivot = clone:GetPivot()
         local angle = 0
         rotationConnection = RunService.RenderStepped:Connect(function(dt)
@@ -1870,14 +1791,12 @@ local function addItem(item)
             clone:PivotTo(CFrame.new(focus) * CFrame.Angles(0, angle, 0) * CFrame.new(-focus) * basePivot)
         end)
     end
-
     button.MouseButton1Click:Connect(function()
         if activeCatalogPreviewClear then activeCatalogPreviewClear() end
         previewSequence += 1
         local mySequence = previewSequence
         clearCardPreview()
         activeCatalogPreviewClear = clearActivePreview
-
         tryBtn = Instance.new("TextButton")
         tryBtn.Size = UDim2.new(1, 0, 0, 25)
         tryBtn.Position = UDim2.new(0, 0, 0, 95)
@@ -1888,19 +1807,12 @@ local function addItem(item)
         tryBtn.Text = "Try On"
         tryBtn.Parent = button
         Instance.new("UICorner", tryBtn).CornerRadius = UDim.new(0, 6)
-
-        tryBtn.MouseButton1Click:Connect(function()
-            tryOn(item)
-        end)
-
+        tryBtn.MouseButton1Click:Connect(function() tryOn(item) end)
         task.spawn(showCardPreview, mySequence)
-
         task.delay(5, function()
             if mySequence == previewSequence and button.Parent then
                 clearCardPreview()
-                if activeCatalogPreviewClear == clearActivePreview then
-                    activeCatalogPreviewClear = nil
-                end
+                if activeCatalogPreviewClear == clearActivePreview then activeCatalogPreviewClear = nil end
             end
         end)
     end)
@@ -1935,7 +1847,9 @@ local bodyBundlePartNames = {
     "RightUpperArm", "RightLowerArm", "RightHand",
     "LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
     "RightUpperLeg", "RightLowerLeg", "RightFoot"
-} local function closeBodyBundleTab()
+}
+
+local function closeBodyBundleTab()
     if bodyBundleModal then bodyBundleModal:Destroy() end
     if bodyBundleModalBlocker then bodyBundleModalBlocker:Destroy() end
     if bodyBundleDonor then bodyBundleDonor:Destroy() end
@@ -2001,7 +1915,6 @@ end
 local function openBodyBundlesTab(entry, silentRestore)
     closeBodyBundleTab()
     local isR15 = bodyBundleR15Character()
-
     if not silentRestore then
         local blocker = Instance.new("TextButton")
         blocker.Name = "BodyBundlesModalBlocker"
@@ -2017,7 +1930,6 @@ local function openBodyBundlesTab(entry, silentRestore)
         blocker.Parent = gui
         bodyBundleModalBlocker = blocker
     end
-
     local modal = Instance.new("Frame")
     modal.Name = "BodyBundlesWindow"
     modal.Size = UDim2.new(0, 540, 0, 380)
@@ -2029,7 +1941,6 @@ local function openBodyBundlesTab(entry, silentRestore)
     modal.Visible = not silentRestore
     bodyBundleModal = modal
     Instance.new("UICorner", modal).CornerRadius = UDim.new(0, 9)
-
     local heading = Instance.new("TextLabel")
     heading.Size = UDim2.new(1, -50, 0, 34)
     heading.Position = UDim2.new(0, 12, 0, 4)
@@ -2041,11 +1952,9 @@ local function openBodyBundlesTab(entry, silentRestore)
     heading.TextXAlignment = Enum.TextXAlignment.Left
     heading.ZIndex = 91
     heading.Parent = modal
-
     local close = bodyBundleMakeButton(modal, "X", UDim2.new(1, -44, 0, 5), UDim2.new(0, 38, 0, 32), Color3.fromRGB(150, 55, 55))
     close.ZIndex = 92
     close.MouseButton1Click:Connect(closeBodyBundleTab)
-
     local viewport = Instance.new("ViewportFrame")
     viewport.Size = UDim2.new(0, 238, 0, 320)
     viewport.Position = UDim2.new(0, 12, 0, 48)
@@ -2055,24 +1964,20 @@ local function openBodyBundlesTab(entry, silentRestore)
     viewport.ZIndex = 91
     viewport.Parent = modal
     Instance.new("UICorner", viewport).CornerRadius = UDim.new(0, 7)
-
     local world = Instance.new("WorldModel")
     world.Parent = viewport
     bodyBundleWorld = world
-
     local camera = Instance.new("Camera")
     camera.FieldOfView = 35
     camera.Parent = viewport
     viewport.CurrentCamera = camera
     camera.CFrame = CFrame.lookAt(Vector3.new(0, 3, 11), Vector3.new(0, 2, 0))
-
     local right = Instance.new("Frame")
     right.Size = UDim2.new(1, -270, 1, -48)
     right.Position = UDim2.new(0, 258, 0, 48)
     right.BackgroundTransparency = 1
     right.ZIndex = 91
     right.Parent = modal
-
     local status = Instance.new("TextLabel")
     status.Size = UDim2.new(1, 0, 0, 36)
     status.Position = UDim2.new(0, 0, 1, -36)
@@ -2084,12 +1989,10 @@ local function openBodyBundlesTab(entry, silentRestore)
     status.Text = isR15 and "Select a bundle from the catalog to preview it." or "Body Bundles requires an R15 character."
     status.ZIndex = 92
     status.Parent = right
-
     local selectedBundleId = tonumber(entry and (entry.Id or entry.id or entry.BundleId or entry.bundleId))
     local previewBasePivot = nil
     local previewBaseHipHeight = 2
     local previewFloorY = nil
-
     local function frameBodyPreview()
         local preview = bodyBundlePreview
         if not preview or not preview.Parent then return end
@@ -2110,7 +2013,6 @@ local function openBodyBundlesTab(entry, silentRestore)
         camera.CFrame = CFrame.lookAt(combinedCenter + Vector3.new(0, 0, distance), combinedCenter)
         camera.Focus = CFrame.new(combinedCenter)
     end
-
     local bundleNameLabel = Instance.new("TextLabel")
     bundleNameLabel.Size = UDim2.new(0.65, -4, 0, 30)
     bundleNameLabel.Position = UDim2.new(0, 0, 0, 0)
@@ -2123,10 +2025,8 @@ local function openBodyBundlesTab(entry, silentRestore)
     bundleNameLabel.ZIndex = 92
     bundleNameLabel.Parent = right
     Instance.new("UICorner", bundleNameLabel).CornerRadius = UDim.new(0, 5)
-
     local load = bodyBundleMakeButton(right, "Reload Preview", UDim2.new(0.67, 4, 0, 0), UDim2.new(0.33, -4, 0, 30), Color3.fromRGB(100, 150, 215))
     load.ZIndex = 92
-
     local partTitle = Instance.new("TextLabel")
     partTitle.Size = UDim2.new(1, 0, 0, 22)
     partTitle.Position = UDim2.new(0, 0, 0, 42)
@@ -2138,7 +2038,6 @@ local function openBodyBundlesTab(entry, silentRestore)
     partTitle.TextXAlignment = Enum.TextXAlignment.Left
     partTitle.ZIndex = 92
     partTitle.Parent = right
-
     local partButtons = {}
     local names = { "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }
     for i, name in ipairs(names) do
@@ -2153,18 +2052,15 @@ local function openBodyBundlesTab(entry, silentRestore)
         end)
         b.BackgroundColor3 = bodyBundleSelected[name] and Color3.fromRGB(90, 140, 200) or Color3.fromRGB(55, 55, 55)
     end
-
     local allButton = bodyBundleMakeButton(right, "Select All", UDim2.new(0, 0, 0, 174), UDim2.new(0.48, -3, 0, 27), Color3.fromRGB(65, 85, 115))
     allButton.ZIndex = 92
     local noneButton = bodyBundleMakeButton(right, "Select None", UDim2.new(0.52, 3, 0, 174), UDim2.new(0.48, -3, 0, 27), Color3.fromRGB(75, 65, 65))
     noneButton.ZIndex = 92
-
     local function refreshPartButtons()
         for name, b in pairs(partButtons) do
             b.BackgroundColor3 = bodyBundleSelected[name] and Color3.fromRGB(90, 140, 200) or Color3.fromRGB(55, 55, 55)
         end
     end
-
     allButton.MouseButton1Click:Connect(function()
         for _, n in ipairs(names) do bodyBundleSelected[n] = true end
         refreshPartButtons()
@@ -2173,7 +2069,6 @@ local function openBodyBundlesTab(entry, silentRestore)
         for _, n in ipairs(names) do bodyBundleSelected[n] = false end
         refreshPartButtons()
     end)
-
     local hipLabel = Instance.new("TextLabel")
     hipLabel.Size = UDim2.new(1, 0, 0, 22)
     hipLabel.Position = UDim2.new(0, 0, 0, 211)
@@ -2185,7 +2080,6 @@ local function openBodyBundlesTab(entry, silentRestore)
     hipLabel.Text = "HipHeight: 2.00"
     hipLabel.ZIndex = 92
     hipLabel.Parent = right
-
     local slider = Instance.new("Frame")
     slider.Size = UDim2.new(1, 0, 0, 8)
     slider.Position = UDim2.new(0, 0, 0, 239)
@@ -2193,14 +2087,12 @@ local function openBodyBundlesTab(entry, silentRestore)
     slider.ZIndex = 92
     slider.Parent = right
     Instance.new("UICorner", slider).CornerRadius = UDim.new(1, 0)
-
     local fill = Instance.new("Frame")
     fill.Size = UDim2.new(bodyBundleHipHeight / 10, 0, 1, 0)
     fill.BackgroundColor3 = Color3.fromRGB(115, 165, 225)
     fill.ZIndex = 93
     fill.Parent = slider
     Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
-
     local knob = Instance.new("Frame")
     knob.Size = UDim2.new(0, 16, 0, 16)
     knob.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -2209,9 +2101,7 @@ local function openBodyBundlesTab(entry, silentRestore)
     knob.ZIndex = 94
     knob.Parent = slider
     Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
-
     local draggingSlider = false
-
     local function setHip(v)
         bodyBundleHipHeight = math.clamp(v, 0, 10)
         local scale = bodyBundleHipHeight / 10
@@ -2229,7 +2119,6 @@ local function openBodyBundlesTab(entry, silentRestore)
             frameBodyPreview()
         end
     end
-
     slider.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
             draggingSlider = true
@@ -2248,18 +2137,16 @@ local function openBodyBundlesTab(entry, silentRestore)
             draggingSlider = false
         end
     end)
-
     local apply = bodyBundleMakeButton(right, "Apply Selected", UDim2.new(0, 0, 0, 263), UDim2.new(1, 0, 0, 34), Color3.fromRGB(120, 170, 230))
     apply.ZIndex = 92
-
     local function clearPreview()
         if bodyBundleWorld then bodyBundleWorld:ClearAllChildren() end
         bodyBundlePreview = nil
         previewBasePivot = nil
         previewFloorY = nil
     end
-
-    local applySelected     local function loadBundle(bundleId)
+    local applySelected
+    local function loadBundle(bundleId)
         if not isR15 then
             status.Text = "R15 is required. Switch to R15 and respawn."
             return
@@ -2269,9 +2156,7 @@ local function openBodyBundlesTab(entry, silentRestore)
             status.Text = "Select a body bundle from the catalog first."
             return
         end
-
         status.Text = "Loading bundle and building preview..."
-
         task.spawn(function()
             local ok, result = pcall(function()
                 local details = AssetService:GetBundleDetailsAsync(bundleId)
@@ -2291,7 +2176,6 @@ local function openBodyBundlesTab(entry, silentRestore)
                 end
                 return donor
             end)
-
             if not bodyBundleModal or not bodyBundleModal.Parent then
                 if ok then result:Destroy() end
                 return
@@ -2300,14 +2184,12 @@ local function openBodyBundlesTab(entry, silentRestore)
                 status.Text = "Load failed: " .. tostring(result)
                 return
             end
-
             if bodyBundleDonor then bodyBundleDonor:Destroy() end
             result.Archivable = true
             for _, descendant in ipairs(result:GetDescendants()) do
                 pcall(function() descendant.Archivable = true end)
             end
             bodyBundleDonor = result
-
             clearPreview()
             local char = player.Character
             local originalColors = {}
@@ -2317,16 +2199,13 @@ local function openBodyBundlesTab(entry, silentRestore)
                     if p and p:IsA("BasePart") then originalColors[n] = p.Color end
                 end
             end
-
             local preview = result:Clone()
             if not preview then error("Could not clone the generated R15 preview rig.") end
             preview.Name = "BodyBundlePreview"
             preview.Parent = world
             preview:PivotTo(CFrame.new(0, 4, 0) * CFrame.Angles(0, math.rad(180), 0))
-
             local boxCF, boxSize = preview:GetBoundingBox()
             local bottomY = boxCF.Position.Y - boxSize.Y / 2
-
             local floor = Instance.new("Part")
             floor.Name = "PreviewFloorTrap"
             floor.Size = Vector3.new(12, 1, 12)
@@ -2336,7 +2215,6 @@ local function openBodyBundlesTab(entry, silentRestore)
             floor.CanCollide = true
             floor.CanTouch = false
             floor.Parent = world
-
             local wallHeight = math.max(10, boxSize.Y + 4)
             local wall1 = Instance.new("Part")
             wall1.Name = "PreviewWallTrap"
@@ -2347,11 +2225,9 @@ local function openBodyBundlesTab(entry, silentRestore)
             wall1.CanCollide = true
             wall1.CanTouch = false
             wall1.Parent = world
-
             local wall2 = wall1:Clone()
             wall2.CFrame = CFrame.new(6, bottomY + boxSize.Y / 2, 0)
             wall2.Parent = world
-
             local wall3 = Instance.new("Part")
             wall3.Name = "PreviewBackWallTrap"
             wall3.Size = Vector3.new(12, wallHeight, 1)
@@ -2361,12 +2237,10 @@ local function openBodyBundlesTab(entry, silentRestore)
             wall3.CanCollide = true
             wall3.CanTouch = false
             wall3.Parent = world
-
             local wall4 = wall3:Clone()
             wall4.Name = "PreviewFrontWallTrap"
             wall4.CFrame = CFrame.new(0, bottomY + boxSize.Y / 2, 6)
             wall4.Parent = world
-
             local ph = preview:FindFirstChildOfClass("Humanoid")
             if ph then
                 ph.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
@@ -2376,7 +2250,6 @@ local function openBodyBundlesTab(entry, silentRestore)
             end
             previewBasePivot = preview:GetPivot()
             previewFloorY = bottomY
-
             for _, d in ipairs(preview:GetDescendants()) do
                 if d:IsA("Script") or d:IsA("LocalScript") then
                     d:Destroy()
@@ -2388,13 +2261,11 @@ local function openBodyBundlesTab(entry, silentRestore)
                     d.LocalTransparencyModifier = 0
                 end
             end
-
             bodyBundlePreview = preview
             camera.FieldOfView = 38
             setHip(bodyBundleHipHeight)
             frameBodyPreview()
             status.Text = "Preview loaded from catalog. Adjust HipHeight until the feet rest on the floor."
-
             if silentRestore and bodyBundleAutoRestoreState and tonumber(bodyBundleAutoRestoreState.Id) == tonumber(bundleId) then
                 local restoreState = bodyBundleAutoRestoreState
                 bodyBundleAutoRestoreState = nil
@@ -2412,17 +2283,14 @@ local function openBodyBundlesTab(entry, silentRestore)
             end
         end)
     end
-
     load.MouseButton1Click:Connect(function() loadBundle(selectedBundleId) end)
     if selectedBundleId then
         task.defer(function() loadBundle(selectedBundleId) end)
     end
-
     applySelected = function()
         local liveChar = player.Character
         local liveHum = liveChar and liveChar:FindFirstChildOfClass("Humanoid")
         local liveRoot = liveChar and liveChar:FindFirstChild("HumanoidRootPart")
-
         if not liveChar or not liveHum or liveHum.RigType ~= Enum.HumanoidRigType.R15 or not liveRoot then
             status.Text = "Applying requires an R15 character."
             return
@@ -2431,7 +2299,6 @@ local function openBodyBundlesTab(entry, silentRestore)
             status.Text = "Bundle rig is not loaded yet. Select a bundle and wait for its preview."
             return
         end
-
         local selectedNames = {}
         for group, enabled in pairs(bodyBundleSelected) do
             if enabled then
@@ -2440,24 +2307,19 @@ local function openBodyBundlesTab(entry, silentRestore)
                 end
             end
         end
-
         if #selectedNames == 0 then
             status.Text = "Select at least one body part."
             return
         end
-
         status.Text = "Applying selected body parts..."
-
         local backup
         local clones = {}
         local oldRequiresNeck, oldPlatformStand, oldRootAnchored
-
         local ok, err = pcall(function()
             local oldColors, targets = {}, {}
             local donorMap, oldToNew = {}, {}
             local selectedSet = {}
             for _, name in ipairs(selectedNames) do selectedSet[name] = true end
-
             for _, name in ipairs(bodyBundlePartNames) do
                 local target = liveChar:FindFirstChild(name)
                 local source = bodyBundleDonor:FindFirstChild(name)
@@ -2471,7 +2333,6 @@ local function openBodyBundlesTab(entry, silentRestore)
                     targets[name] = target
                 end
             end
-
             for _, name in ipairs(bodyBundlePartNames) do
                 local source, target = bodyBundleDonor:FindFirstChild(name), targets[name]
                 if selectedSet[name] then
@@ -2487,7 +2348,6 @@ local function openBodyBundlesTab(entry, silentRestore)
                     bodyBundleMapTree(source, target, donorMap)
                 end
             end
-
             donorMap[bodyBundleDonor.HumanoidRootPart] = liveRoot
             for _, attachment in ipairs(bodyBundleDonor.HumanoidRootPart:GetChildren()) do
                 if attachment:IsA("Attachment") then
@@ -2501,39 +2361,31 @@ local function openBodyBundlesTab(entry, silentRestore)
                     end
                 end
             end
-
             for _, name in ipairs(selectedNames) do
                 bodyBundleRemapConstraintReferences(clones[name], donorMap)
             end
-
             backup = Instance.new("Folder")
             backup.Name = "_BodyBundleBackup"
             backup.Parent = liveChar
-
             oldRequiresNeck = liveHum.RequiresNeck
             oldPlatformStand = liveHum.PlatformStand
             oldRootAnchored = liveRoot.Anchored
             liveHum.RequiresNeck = false
             liveHum.PlatformStand = true
             liveRoot.Anchored = true
-
             for _, name in ipairs(selectedNames) do
                 targets[name].Name = "_OLD_" .. name
                 targets[name].Parent = backup
             end
-
             for _, name in ipairs(selectedNames) do
                 clones[name].Parent = liveChar
                 clones[name].Name = name
             end
-
             bodyBundleRemapConstraintReferences(liveChar, oldToNew)
-
             liveHum.HipHeight = bodyBundleHipHeight
             for _, name in ipairs(selectedNames) do
                 clones[name].Anchored = false
             end
-
             task.wait(0.2)
             liveRoot.AssemblyLinearVelocity = Vector3.zero
             liveRoot.AssemblyAngularVelocity = Vector3.zero
@@ -2542,7 +2394,6 @@ local function openBodyBundlesTab(entry, silentRestore)
             liveRoot.Anchored = oldRootAnchored
             liveHum.PlatformStand = oldPlatformStand
             liveHum.RequiresNeck = oldRequiresNeck
-
             bodyBundleAutoRestoreState = {
                 Id = selectedBundleId,
                 Selected = table.clone(bodyBundleSelected),
@@ -2551,7 +2402,6 @@ local function openBodyBundlesTab(entry, silentRestore)
             updateWearing()
             if AutoSaveOutfit then AutoSaveOutfit() end
         end)
-
         if not ok then
             for _, clone in pairs(clones) do
                 if clone and clone.Parent then clone:Destroy() end
@@ -2572,15 +2422,12 @@ local function openBodyBundlesTab(entry, silentRestore)
             status.Text = "Selected body parts applied locally. Original skin colors preserved."
         end
     end
-
     bodyBundleApplySelected = applySelected
     apply.Activated:Connect(function()
         status.Text = "Applying selected body parts..."
         task.spawn(applySelected)
     end)
-end
-
-sharedEnv.__RobCatalogIsCurrentCharacterR15 = function()
+end sharedEnv.__RobCatalogIsCurrentCharacterR15 = function()
     local character = player.Character
     local humanoid = character and (character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5))
     return humanoid ~= nil and humanoid.RigType == Enum.HumanoidRigType.R15
@@ -2597,13 +2444,11 @@ addCategoryButton = function(text, assetType, width)
     button.Text = text
     button.Parent = categoryScroll
     Instance.new("UICorner", button).CornerRadius = UDim.new(0, 6)
-
     if assetType == "Anim Packs" then
         table.insert(animPackButtons, button)
         button.Text = animPacksIsR15 and "Anim Packs" or "Anim Packs ⚠"
         button.BackgroundColor3 = animPacksIsR15 and Color3.fromRGB(45, 45, 45) or Color3.fromRGB(75, 55, 45)
     end
-
     button.MouseButton1Click:Connect(function()
         if assetType == "Body Bundles" then
             currentIsLayeredClothingTab = false
@@ -2691,7 +2536,9 @@ addCategoryButton = function(text, assetType, width)
             loadMore(true)
         end
     end)
-end local function buildMainCategories()
+end
+
+local function buildMainCategories()
     clearCategoryButtons()
     addCategoryButton("Accessories", { _group = true, items = {
         { "Hats", Enum.AvatarAssetType.Hat },
@@ -2740,7 +2587,6 @@ local function updateSearch()
     layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
         scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y)
     end)
-
     local visibleCards = 0
     for _, child in ipairs(scroll:GetChildren()) do
         if child:IsA("ImageButton") then
@@ -2754,7 +2600,6 @@ local function updateSearch()
             if matches then visibleCards += 1 end
         end
     end
-
     emptyState.Position = UDim2.new(wearingFrame.Visible and 0.63 or 0.5, 0, 0.67, 0)
     emptyState.Visible = searchableTabForEmptyState and searchableTabForEmptyState() and visibleCards == 0 and not loading
     emptyText.Text = currentAssetType == "Anim Packs" and "Couldn't find animation pack"
@@ -2861,7 +2706,6 @@ local function resolveAnimationClips(item, slot)
     local clips = {}
     local assetId = animationAssetId(item)
     if not assetId:match("^%d+$") then return clips end
-
     local propertyByKey = {
         idle = "IdleAnimation", walk = "WalkAnimation", run = "RunAnimation",
         jump = "JumpAnimation", fall = "FallAnimation", climb = "ClimbAnimation",
@@ -2891,7 +2735,6 @@ local function resolveAnimationClips(item, slot)
             dummy:Destroy()
         end)
     end
-
     if #clips == 0 then
         pcall(function()
             local objects = game:GetObjects("rbxassetid://" .. assetId)
@@ -2908,7 +2751,6 @@ local function resolveAnimationClips(item, slot)
             end
         end)
     end
-
     return clips
 end
 
@@ -2918,19 +2760,15 @@ local function applyAnimationSlots(slotMap)
     if not char or not hum or hum.RigType ~= Enum.HumanoidRigType.R15 then
         return false, "R15 is required"
     end
-
     local animate = char:FindFirstChild("Animate") or char:WaitForChild("Animate", 4)
     if not animate then return false, "Animate script was not found" end
-
     for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
         pcall(function()
             track:AdjustWeight(0, 0)
             track:Stop(0)
         end)
     end
-
     animate.Disabled = true
-
     for key, item in pairs(slotMap) do
         local slot
         for _, candidate in ipairs(animationSlots) do
@@ -2967,7 +2805,6 @@ local function applyAnimationSlots(slotMap)
             end
         end
     end
-
     task.wait(0.1)
     if animate.Parent then animate.Disabled = false end
     return true
@@ -2999,7 +2836,6 @@ local function openAnimationBundle(entry)
     destroyAnimationModal()
     activeAnimationBundle = entry
     table.clear(activeAnimationItems)
-
     local modal = Instance.new("Frame")
     modal.Name = "AnimationBundleWindow"
     modal.Size = UDim2.new(0, 620, 0, 390)
@@ -3010,7 +2846,6 @@ local function openAnimationBundle(entry)
     modal.Parent = gui
     animationModal = modal
     Instance.new("UICorner", modal).CornerRadius = UDim.new(0, 10)
-
     local title = Instance.new("TextLabel")
     title.Size = UDim2.new(1, -50, 0, 36)
     title.Position = UDim2.new(0, 12, 0, 4)
@@ -3022,7 +2857,6 @@ local function openAnimationBundle(entry)
     title.Text = entry.Name or "Animation Pack"
     title.ZIndex = 81
     title.Parent = modal
-
     local close = Instance.new("TextButton")
     close.Size = UDim2.new(0, 32, 0, 30)
     close.Position = UDim2.new(1, -38, 0, 6)
@@ -3035,7 +2869,6 @@ local function openAnimationBundle(entry)
     close.Parent = modal
     Instance.new("UICorner", close).CornerRadius = UDim.new(0, 6)
     close.MouseButton1Click:Connect(destroyAnimationModal)
-
     local viewport = Instance.new("ViewportFrame")
     viewport.Size = UDim2.new(0, 270, 0, 300)
     viewport.Position = UDim2.new(0, 12, 0, 44)
@@ -3045,16 +2878,13 @@ local function openAnimationBundle(entry)
     viewport.ZIndex = 81
     viewport.Parent = modal
     Instance.new("UICorner", viewport).CornerRadius = UDim.new(0, 8)
-
     local world = Instance.new("WorldModel")
     world.Parent = viewport
     animationModalWorld = world
-
     local camera = Instance.new("Camera")
     camera.FieldOfView = 35
     camera.Parent = viewport
     viewport.CurrentCamera = camera
-
     local char = player.Character
     if char then
         local wasArchivable = char.Archivable
@@ -3087,7 +2917,6 @@ local function openAnimationBundle(entry)
             end
         end
     end
-
     local slotsPanel = Instance.new("ScrollingFrame")
     slotsPanel.Size = UDim2.new(1, -302, 0, 245)
     slotsPanel.Position = UDim2.new(0, 292, 0, 44)
@@ -3099,11 +2928,9 @@ local function openAnimationBundle(entry)
     slotsPanel.AutomaticCanvasSize = Enum.AutomaticSize.Y
     slotsPanel.ZIndex = 81
     slotsPanel.Parent = modal
-
     local list = Instance.new("UIListLayout")
     list.Padding = UDim.new(0, 5)
     list.Parent = slotsPanel
-
     local status = Instance.new("TextLabel")
     status.Size = UDim2.new(1, -302, 0, 28)
     status.Position = UDim2.new(0, 292, 0, 292)
@@ -3115,7 +2942,6 @@ local function openAnimationBundle(entry)
     status.TextSize = 12
     status.ZIndex = 81
     status.Parent = modal
-
     local applyOne = Instance.new("TextButton")
     applyOne.Size = UDim2.new(0, 135, 0, 34)
     applyOne.Position = UDim2.new(0, 292, 1, -44)
@@ -3127,7 +2953,6 @@ local function openAnimationBundle(entry)
     applyOne.ZIndex = 81
     applyOne.Parent = modal
     Instance.new("UICorner", applyOne).CornerRadius = UDim.new(0, 6)
-
     local applyAll = Instance.new("TextButton")
     applyAll.Size = UDim2.new(0, 135, 0, 34)
     applyAll.Position = UDim2.new(0, 437, 1, -44)
@@ -3139,10 +2964,8 @@ local function openAnimationBundle(entry)
     applyAll.ZIndex = 81
     applyAll.Parent = modal
     Instance.new("UICorner", applyAll).CornerRadius = UDim.new(0, 6)
-
     local selectedKey
     local slotMap = {}
-
     local function previewSlot(key, item)
         selectedKey = key
         stopAnimationPreview()
@@ -3163,7 +2986,8 @@ local function openAnimationBundle(entry)
         else
             status.Text = "Preview failed to load the resolved animation. Check that the clip is accessible."
         end
-    end     task.spawn(function()
+    end
+    task.spawn(function()
         local ok, details = pcall(function()
             return AssetService:GetBundleDetailsAsync(entry.Id)
         end)
@@ -3182,7 +3006,6 @@ local function openAnimationBundle(entry)
                 end
             end
         end
-
         for _, slot in ipairs(animationSlots) do
             local item = slotMap[slot.key]
             local b = Instance.new("TextButton")
@@ -3202,7 +3025,6 @@ local function openAnimationBundle(entry)
                 end)
             end
         end
-
         status.Text = "Choose a slot to preview it, then apply one or all animations."
         if next(slotMap) then
             for _, slot in ipairs(animationSlots) do
@@ -3213,7 +3035,6 @@ local function openAnimationBundle(entry)
             end
         end
     end)
-
     applyOne.MouseButton1Click:Connect(function()
         if not selectedKey or not slotMap[selectedKey] then
             status.Text = "Select an included animation first."
@@ -3223,7 +3044,6 @@ local function openAnimationBundle(entry)
         if ok then AutoSaveOutfit() end
         status.Text = ok and ("Applied " .. selectedKey .. " animation.") or tostring(err)
     end)
-
     applyAll.MouseButton1Click:Connect(function()
         if not next(slotMap) then
             status.Text = "No animations are available to apply."
@@ -3241,13 +3061,11 @@ local function addBodyBundleCard(item)
     local bundleId = tonumber(item.Id or item.id or item.BundleId or item.bundleId)
     if not bundleId or bundleId <= 0 or bodyBundleCardIds[bundleId] then return end
     bodyBundleCardIds[bundleId] = true
-
     local button = Instance.new("ImageButton")
     button.Size = UDim2.new(0, 100, 0, 120)
     button.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
     button.Parent = scroll
     Instance.new("UICorner", button).CornerRadius = UDim.new(0, 8)
-
     local image = Instance.new("ImageLabel")
     image.Size = UDim2.new(1, -10, 0, 78)
     image.Position = UDim2.new(0, 5, 0, 5)
@@ -3255,7 +3073,6 @@ local function addBodyBundleCard(item)
     image.ScaleType = Enum.ScaleType.Fit
     image.Image = "rbxthumb://type=BundleThumbnail&id=" .. tostring(bundleId) .. "&w=150&h=150"
     image.Parent = button
-
     local label = Instance.new("TextLabel")
     label.Size = UDim2.new(1, -4, 0, 18)
     label.Position = UDim2.new(0, 2, 0, 84)
@@ -3266,7 +3083,6 @@ local function addBodyBundleCard(item)
     label.TextWrapped = true
     label.Text = tostring(item.Name or "Body Bundle")
     label.Parent = button
-
     button.MouseButton1Click:Connect(function()
         openBodyBundlesTab(item)
     end)
@@ -3278,13 +3094,11 @@ local function addDynamicHeadCard(item)
     local assetId = tonumber(item.Id or item.id)
     if not assetId or assetId <= 0 or dynamicHeadCardIds[assetId] then return end
     dynamicHeadCardIds[assetId] = true
-
     local card = Instance.new("ImageButton")
     card.Size = UDim2.new(0, 100, 0, 120)
     card.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
     card.Parent = scroll
     Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
-
     local image = Instance.new("ImageLabel")
     image.Size = UDim2.new(1, -10, 0, 70)
     image.Position = UDim2.new(0, 5, 0, 5)
@@ -3292,7 +3106,6 @@ local function addDynamicHeadCard(item)
     image.ScaleType = Enum.ScaleType.Fit
     image.Image = "rbxthumb://type=Asset&id=" .. tostring(assetId) .. "&w=150&h=150"
     image.Parent = card
-
     local label = Instance.new("TextLabel")
     label.Size = UDim2.new(1, -4, 0, 20)
     label.Position = UDim2.new(0, 2, 0, 76)
@@ -3303,7 +3116,6 @@ local function addDynamicHeadCard(item)
     label.TextWrapped = true
     label.Text = tostring(item.Name or "Dynamic Head")
     label.Parent = card
-
     card.MouseButton1Click:Connect(function()
         tryOn({
             Id = assetId,
@@ -3317,7 +3129,6 @@ end
 local function addDynamicHeadsFromBundlePage(items)
     local before = 0
     for _ in pairs(dynamicHeadCardIds) do before += 1 end
-
     local function inspectParts(parts, fallbackName, sourceBundleId)
         for _, part in ipairs(parts or {}) do
             local typeName = tostring(part.AssetType or part.assetType or "")
@@ -3331,7 +3142,6 @@ local function addDynamicHeadsFromBundlePage(items)
             end
         end
     end
-
     for _, bundle in ipairs(items or {}) do
         local sourceBundleId = tonumber(bundle.Id or bundle.id)
         if type(bundle.BundledItems) == "table" and #bundle.BundledItems > 0 then
@@ -3348,7 +3158,6 @@ local function addDynamicHeadsFromBundlePage(items)
             end
         end
     end
-
     local after = 0
     for _ in pairs(dynamicHeadCardIds) do after += 1 end
     return after - before
@@ -3358,13 +3167,11 @@ local function addAnimationBundleCard(item)
     local bundleId = tonumber(item.Id or item.id or item.BundleId or item.bundleId)
     if not bundleId or bundleId <= 0 or animPackCardIds[bundleId] then return end
     animPackCardIds[bundleId] = true
-
     local button = Instance.new("ImageButton")
     button.Size = UDim2.new(0, 100, 0, 120)
     button.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
     button.Parent = scroll
     Instance.new("UICorner", button).CornerRadius = UDim.new(0, 8)
-
     local image = Instance.new("ImageLabel")
     image.Size = UDim2.new(1, -10, 0, 88)
     image.Position = UDim2.new(0, 5, 0, 5)
@@ -3375,7 +3182,6 @@ local function addAnimationBundleCard(item)
     image.ImageTransparency = 0
     image:SetAttribute("BundleId", bundleId)
     image.Parent = button
-
     local ContentProvider = game:GetService("ContentProvider")
     task.spawn(function()
         for attempt = 1, 4 do
@@ -3386,7 +3192,6 @@ local function addAnimationBundleCard(item)
             if image.Parent then image.Image = thumbUrl end
         end
     end)
-
     local label = Instance.new("TextLabel")
     label.Size = UDim2.new(1, -4, 0, 24)
     label.Position = UDim2.new(0, 2, 1, -27)
@@ -3397,7 +3202,6 @@ local function addAnimationBundleCard(item)
     label.TextWrapped = true
     label.Text = tostring(item.Name or "Animation Pack")
     label.Parent = button
-
     button.MouseButton1Click:Connect(function()
         openAnimationBundle(item)
     end)
@@ -3417,9 +3221,7 @@ local function updateAnimPackRig(character)
     end)
 end
 
-if player.Character then updateAnimPackRig(player.Character) end
-
-loadMore = function(reset)
+if player.Character then updateAnimPackRig(player.Character) end loadMore = function(reset)
     if loading then return end
     loading = true
     welcomeUI.panel.Visible = false
@@ -3435,7 +3237,6 @@ loadMore = function(reset)
             layout.CellPadding = UDim2.new(0, 5, 0, 5)
             scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
             scroll.ScrollingEnabled = true
-
             if not bodyBundleR15Character() then
                 local warning = Instance.new("TextLabel")
                 warning.Size = UDim2.new(1, -24, 0, 90)
@@ -3450,7 +3251,6 @@ loadMore = function(reset)
                 loading = false
                 return
             end
-
             local params = CatalogSearchParams.new()
             params.SearchKeyword = (currentQuery or ""):gsub("^%s+", ""):gsub("%s+$", "")
             params.BundleTypes = { Enum.BundleType.BodyParts }
@@ -3462,7 +3262,6 @@ loadMore = function(reset)
             end
             local sortNames = { Relevance = "Relevance", BestSelling = "BestSelling", Popular = "MostPopular", ["Recently Published"] = "RecentlyCreated" }
             pcall(function() params.SortType = Enum.CatalogSortType[sortNames[catalogAdvancedFilters.sortType] or "Relevance"] end)
-
             local ok, pages = pcall(function()
                 return AvatarEditorService:SearchCatalogAsync(params)
             end)
@@ -3488,7 +3287,7 @@ loadMore = function(reset)
                 local finished = false
                 pcall(function() finished = catalogPages.IsFinished end)
                 if not finished then
-                    local advanced, advanceErr = pcall(function() catalogPages:AdvanceToNextPageAsync() end)
+                    local advanced = pcall(function() catalogPages:AdvanceToNextPageAsync() end)
                     if advanced then
                         local pageOk, items = pcall(function() return catalogPages:GetCurrentPage() end)
                         if pageOk and type(items) == "table" then
@@ -3498,7 +3297,6 @@ loadMore = function(reset)
                 end
             end
         end
-
         scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y)
         loading = false
         return
@@ -3514,7 +3312,6 @@ loadMore = function(reset)
             layout.CellPadding = UDim2.new(0, 5, 0, 5)
             scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
             scroll.ScrollingEnabled = true
-
             local params = CatalogSearchParams.new()
             params.SearchKeyword = (currentQuery or ""):gsub("^%s+", ""):gsub("%s+$", "")
             params.BundleTypes = { Enum.BundleType.BodyParts }
@@ -3524,7 +3321,6 @@ loadMore = function(reset)
                 pcall(function() params.CreatorName = catalogAdvancedFilters.creatorName end)
                 pcall(function() params.CreatorType = Enum.CreatorType.User end)
             end
-
             local ok, pages = pcall(function()
                 return AvatarEditorService:SearchCatalogAsync(params)
             end)
@@ -3545,7 +3341,6 @@ loadMore = function(reset)
                     local advanced = pcall(function() catalogPages:AdvanceToNextPageAsync() end)
                     if not advanced then break end
                 end
-
                 local count = 0
                 for _ in pairs(dynamicHeadCardIds) do count += 1 end
                 if count == 0 then
@@ -3575,7 +3370,6 @@ loadMore = function(reset)
                         end
                     end
                 end
-
                 count = 0
                 for _ in pairs(dynamicHeadCardIds) do count += 1 end
                 if count == 0 then
@@ -3586,32 +3380,32 @@ loadMore = function(reset)
         else
             if catalogPages then
                 local finished = false
-                pcall(function() finished = catalogPages.IsFinished end)
-                if not finished then
-                    for scan = 1, 8 do
-                        local advanced = pcall(function() catalogPages:AdvanceToNextPageAsync() end)
-                        if not advanced then break end
-                        local pageOk, items = pcall(function() return catalogPages:GetCurrentPage() end)
-                        if not pageOk or type(items) ~= "table" then break end
-                        local added = addDynamicHeadsFromBundlePage(items)
-                        local isFinished = false
-                        pcall(function() isFinished = catalogPages.IsFinished end)
-                        if added > 0 or isFinished then break end
-                    end
+                pcall(function() finished =             if not finished then
+                for scan = 1, 8 do
+                    local advanced = pcall(function() catalogPages:AdvanceToNextPageAsync() end)
+                    if not advanced then break end
+                    local pageOk, items = pcall(function() return catalogPages:GetCurrentPage() end)
+                    if not pageOk or type(items) ~= "table" then break end
+                    local added = addDynamicHeadsFromBundlePage(items)
+                    local isFinished = false
+                    pcall(function() isFinished = catalogPages.IsFinished end)
+                    if added > 0 or isFinished then break end
                 end
             end
         end
+    end
+    scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y)
+    local count = 0
+    for _ in pairs(dynamicHeadCardIds) do count += 1 end
+    loading = false
+    emptyState.Visible = count == 0
+    if count == 0 then
+        emptyText.Text = "Roblox returned no DynamicHead assets in the searched catalog pages."
+    end
+    return
+end
 
-        scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y)
-        local count = 0
-        for _ in pairs(dynamicHeadCardIds) do count += 1 end
-        loading = false
-        emptyState.Visible = count == 0
-        if count == 0 then
-            emptyText.Text = "Roblox returned no DynamicHead assets in the searched catalog pages."
-        end
-        return
-    end if currentAssetType == "Anim Packs" and not reset then
+if currentAssetType == "Anim Packs" and not reset then
     if catalogPages then
         local advanced = pcall(function() catalogPages:AdvanceToNextPageAsync() end)
         if advanced then
@@ -3629,10 +3423,8 @@ end
 if reset then
     if currentAssetType == "Anim Packs" then animPackCardIds = {} end
     clearItems()
-
     local isSpecialTab = currentAssetType == "Music Player" or currentAssetType == "Accessory Studio" or currentAssetType == "Anim Packs"
     setSpecialTabLayout(isSpecialTab)
-
     scroll.Visible = true
     bodyFrame.Visible = false
     partSelector.Visible = false
@@ -3677,7 +3469,6 @@ if reset then
         scroll.ScrollingDirection = Enum.ScrollingDirection.Y
         layout.CellSize = UDim2.new(0, 100, 0, 120)
         layout.CellPadding = UDim2.new(0, 5, 0, 5)
-
         local params = CatalogSearchParams.new()
         params.SearchKeyword = (currentQuery or ""):gsub("^%s+", ""):gsub("%s+$", "")
         pcall(function() params.BundleTypes = { Enum.BundleType.Animations } end)
@@ -3690,7 +3481,6 @@ if reset then
         local sortName = sortNames[catalogAdvancedFilters.sortType] or "Relevance"
         pcall(function() params.SortType = Enum.CatalogSortType[sortName] end)
         pcall(function() params.Limit = 30 end)
-
         local ok, pages = pcall(function()
             return AvatarEditorService:SearchCatalog(params)
         end)
@@ -3724,7 +3514,6 @@ if reset then
             musicSound.Parent = SoundService
         end
         musicSound.Looped = false
-
         local defaultTracks = { "9047105533", "9047104336", "9047105108", "9047104571", "9047104411", "9047105584", "9047105702", "9047104752" }
         local tracks = {}
         for _, trackId in ipairs(defaultTracks) do
@@ -3733,7 +3522,6 @@ if reset then
         for _, customTrack in ipairs(sharedEnv.__RobCatalogSessionCustomMusicTracks) do
             table.insert(tracks, customTrack)
         end
-
         local trackIndex = 1
         local currentTrackLabel = "Choose a track or add an ID / MP3 file"
         local pitchEffect = musicSound:FindFirstChild("RobCatalogPitchShift")
@@ -3743,7 +3531,6 @@ if reset then
             pitchEffect.Octave = 1
             pitchEffect.Parent = musicSound
         end
-
         local musicPanel = Instance.new("Frame")
         musicPanel.Name = "MusicPlayerPanel"
         musicPanel.Size = UDim2.new(0, contentWidth - 8, 0, math.max(contentHeight - 8, 510))
@@ -3751,447 +3538,439 @@ if reset then
         musicPanel.Position = UDim2.new(0, 4, 0, 4)
         musicPanel.Parent = scroll
         Instance.new("UICorner", musicPanel).CornerRadius = UDim.new(0, 8)
+        scroll.CanvasSize = UDim2.new(0, contentWidth, 0, math.max(contentHeight, 518)) local disk = Instance.new("ImageLabel")
+disk.Name = "MusicDisk"
+disk.Size = UDim2.new(0, 104, 0, 104)
+disk.Position = UDim2.new(0.5, -52, 0, 10)
+disk.BackgroundTransparency = 1
+disk.Image = "rbxassetid://82906987144433"
+disk.ScaleType = Enum.ScaleType.Fit
+disk.Parent = musicPanel
 
-        scroll.CanvasSize = UDim2.new(0, contentWidth, 0, math.max(contentHeight, 518))
+local heading = Instance.new("TextLabel")
+heading.Size = UDim2.new(1, -24, 0, 26)
+heading.Position = UDim2.new(0, 12, 0, 118)
+heading.BackgroundTransparency = 1
+heading.Text = "Music Player"
+heading.TextColor3 = Color3.new(1, 1, 1)
+heading.Font = Enum.Font.GothamBold
+heading.TextSize = 20
+heading.Parent = musicPanel
 
-        local disk = Instance.new("ImageLabel")
-        disk.Name = "MusicDisk"
-        disk.Size = UDim2.new(0, 104, 0, 104)
-        disk.Position = UDim2.new(0.5, -52, 0, 10)
-        disk.BackgroundTransparency = 1
-        disk.Image = "rbxassetid://82906987144433"
-        disk.ScaleType = Enum.ScaleType.Fit
-        disk.Parent = musicPanel
+local trackLabel = Instance.new("TextLabel")
+trackLabel.Size = UDim2.new(1, -24, 0, 24)
+trackLabel.Position = UDim2.new(0, 12, 0, 145)
+trackLabel.BackgroundTransparency = 1
+trackLabel.TextColor3 = Color3.fromRGB(210, 210, 210)
+trackLabel.Font = Enum.Font.Gotham
+trackLabel.TextSize = 13
+trackLabel.TextTruncate = Enum.TextTruncate.AtEnd
+trackLabel.Text = currentTrackLabel
+trackLabel.Parent = musicPanel
 
-        local heading = Instance.new("TextLabel")
-        heading.Size = UDim2.new(1, -24, 0, 26)
-        heading.Position = UDim2.new(0, 12, 0, 118)
-        heading.BackgroundTransparency = 1
-        heading.Text = "Music Player"
-        heading.TextColor3 = Color3.new(1, 1, 1)
-        heading.Font = Enum.Font.GothamBold
-        heading.TextSize = 20
-        heading.Parent = musicPanel
+local function makeMusicButton(label, xScale, widthScale)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(widthScale, -8, 0, 34)
+    b.Position = UDim2.new(xScale, 4, 0, 174)
+    b.BackgroundColor3 = Color3.fromRGB(100, 150, 215)
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 13
+    b.Text = label
+    b.Parent = musicPanel
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+    return b
+end
 
-        local trackLabel = Instance.new("TextLabel")
-        trackLabel.Size = UDim2.new(1, -24, 0, 24)
-        trackLabel.Position = UDim2.new(0, 12, 0, 145)
-        trackLabel.BackgroundTransparency = 1
-        trackLabel.TextColor3 = Color3.fromRGB(210, 210, 210)
-        trackLabel.Font = Enum.Font.Gotham
-        trackLabel.TextSize = 13
-        trackLabel.TextTruncate = Enum.TextTruncate.AtEnd
+local previousButton = makeMusicButton("Previous", 0, 1 / 3)
+local pauseButton = makeMusicButton(musicSound.IsPlaying and "Pause" or "Play", 1 / 3, 1 / 3)
+local nextButton = makeMusicButton("Next", 2 / 3, 1 / 3)
+
+local addSongBox = Instance.new("TextBox")
+addSongBox.Name = "AddSongInput"
+addSongBox.Size = UDim2.new(1, -104, 0, 32)
+addSongBox.Position = UDim2.new(0, 10, 0, 218)
+addSongBox.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
+addSongBox.TextColor3 = Color3.new(1, 1, 1)
+addSongBox.PlaceholderColor3 = Color3.fromRGB(170, 170, 170)
+addSongBox.PlaceholderText = "Song ID or Song.mp3"
+addSongBox.ClearTextOnFocus = false
+addSongBox.Font = Enum.Font.Gotham
+addSongBox.TextSize = 13
+addSongBox.Text = ""
+addSongBox.Parent = musicPanel
+Instance.new("UICorner", addSongBox).CornerRadius = UDim.new(0, 6)
+
+local addSongButton = Instance.new("TextButton")
+addSongButton.Size = UDim2.new(0, 82, 0, 32)
+addSongButton.Position = UDim2.new(1, -92, 0, 218)
+addSongButton.BackgroundColor3 = Color3.fromRGB(120, 170, 230)
+addSongButton.TextColor3 = Color3.new(1, 1, 1)
+addSongButton.Font = Enum.Font.GothamBold
+addSongButton.TextSize = 13
+addSongButton.Text = "Add"
+addSongButton.Parent = musicPanel
+Instance.new("UICorner", addSongButton).CornerRadius = UDim.new(0, 6)
+
+local function makeControlLabel(text, y)
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0, 92, 0, 20)
+    label.Position = UDim2.new(0, 12, 0, y)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.TextColor3 = Color3.fromRGB(220, 220, 220)
+    label.Font = Enum.Font.Gotham
+    label.TextSize = 12
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = musicPanel
+    return label
+end
+
+local function makeTrackBar(y, initialRatio)
+    local bar = Instance.new("TextButton")
+    bar.Size = UDim2.new(1, -202, 0, 14)
+    bar.Position = UDim2.new(0, 104, 0, y + 3)
+    bar.BackgroundColor3 = Color3.fromRGB(65, 65, 65)
+    bar.Text = ""
+    bar.AutoButtonColor = false
+    bar.Parent = musicPanel
+    Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+    local fill = Instance.new("Frame")
+    fill.Size = UDim2.new(math.clamp(initialRatio or 0, 0, 1), 0, 1, 0)
+    fill.BackgroundColor3 = Color3.fromRGB(115, 165, 225)
+    fill.BorderSizePixel = 0
+    fill.Parent = bar
+    Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+    return bar, fill
+end
+
+makeControlLabel("Position", 258)
+local seekBar, seekFill = makeTrackBar(258, 0)
+
+local seekValue = Instance.new("TextLabel")
+seekValue.Size = UDim2.new(0, 96, 0, 18)
+seekValue.Position = UDim2.new(0, 12, 0, 278)
+seekValue.BackgroundTransparency = 1
+seekValue.Text = "0:00 / 0:00"
+seekValue.TextColor3 = Color3.fromRGB(175, 175, 175)
+seekValue.Font = Enum.Font.Gotham
+seekValue.TextSize = 11
+seekValue.TextXAlignment = Enum.TextXAlignment.Left
+seekValue.Parent = musicPanel
+
+makeControlLabel("Speed", 302)
+local speedBar, speedFill = makeTrackBar(302, 1 / 3)
+
+local function makeNumericBox(name, y, initialText, placeholder)
+    local box = Instance.new("TextBox")
+    box.Name = name
+    box.Size = UDim2.new(0, 72, 0, 24)
+    box.Position = UDim2.new(1, -82, 0, y - 2)
+    box.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
+    box.TextColor3 = Color3.fromRGB(240, 240, 240)
+    box.PlaceholderColor3 = Color3.fromRGB(155, 155, 155)
+    box.PlaceholderText = placeholder or "Value"
+    box.ClearTextOnFocus = false
+    box.Font = Enum.Font.Gotham
+    box.TextSize = 12
+    box.Text = initialText
+    box.Parent = musicPanel
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
+    return box
+end
+
+local speedBox = makeNumericBox("SpeedValue", 302, "1.00", "0.5-2")
+
+makeControlLabel("Pitch", 334)
+local pitchBar, pitchFill = makeTrackBar(334, 1 / 3)
+local pitchBox = makeNumericBox("PitchValue", 334, "1.00", "0.5-2")
+
+local seekBox = makeNumericBox("PositionValue", 258, "0", "Seconds")
+
+makeControlLabel("Volume", 370)
+local volumeBar, volumeFill = makeTrackBar(370, math.clamp(musicSound.Volume / 10, 0, 1))
+local volumeBox = makeNumericBox("VolumeValue", 370, string.format("%.1f", musicSound.Volume), "0-10")
+
+local autoNextEnabled = sharedEnv.__RobCatalogAutoNext == true
+musicSound.Looped = not autoNextEnabled
+
+local autoNextButton = Instance.new("TextButton")
+autoNextButton.Name = "AutoNextToggle"
+autoNextButton.Size = UDim2.new(1, -24, 0, 28)
+autoNextButton.Position = UDim2.new(0, 12, 0, 402)
+autoNextButton.BackgroundColor3 = autoNextEnabled and Color3.fromRGB(120, 170, 230) or Color3.fromRGB(65, 65, 65)
+autoNextButton.TextColor3 = Color3.new(1, 1, 1)
+autoNextButton.Font = Enum.Font.GothamBold
+autoNextButton.TextSize = 12
+autoNextButton.Text = autoNextEnabled and "Auto Next: ON" or "Auto Next: OFF"
+autoNextButton.Parent = musicPanel
+Instance.new("UICorner", autoNextButton).CornerRadius = UDim.new(0, 6)
+
+local visualizerFrame = Instance.new("Frame")
+visualizerFrame.Name = "LoudnessVisualizer"
+visualizerFrame.Size = UDim2.new(1, -24, 0, 62)
+visualizerFrame.Position = UDim2.new(0, 12, 0, 440)
+visualizerFrame.BackgroundColor3 = Color3.fromRGB(28, 28, 28)
+visualizerFrame.BorderSizePixel = 0
+visualizerFrame.Parent = musicPanel
+Instance.new("UICorner", visualizerFrame).CornerRadius = UDim.new(0, 6)
+
+local visualizerBars = {}
+for barIndex = 1, 24 do
+    local visualBar = Instance.new("Frame")
+    visualBar.Name = "LoudnessBar" .. barIndex
+    visualBar.AnchorPoint = Vector2.new(0, 1)
+    visualBar.Size = UDim2.new(1 / 24, -3, 0, 3)
+    visualBar.Position = UDim2.new((barIndex - 1) / 24, 2, 1, -4)
+    visualBar.BackgroundColor3 = Color3.fromRGB(115, 165, 225)
+    visualBar.BorderSizePixel = 0
+    visualBar.Parent = visualizerFrame
+    Instance.new("UICorner", visualBar).CornerRadius = UDim.new(1, 0)
+    table.insert(visualizerBars, visualBar)
+end
+
+local function formatTime(seconds)
+    seconds = math.max(0, math.floor(seconds or 0))
+    return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+end
+
+local function setSliderValue(bar, fill, value, minValue, maxValue, setter)
+    value = math.clamp(value, minValue, maxValue)
+    local ratio = (value - minValue) / (maxValue - minValue)
+    fill.Size = UDim2.new(ratio, 0, 1, 0)
+    setter(value)
+    return value, ratio
+end
+
+local function setSpeed(value)
+    value = setSliderValue(speedBar, speedFill, value, 0.5, 2, function(v) musicSound.PlaybackSpeed = v end)
+    speedBox.Text = string.format("%.2f", value)
+end
+
+local function setPitch(value)
+    value = setSliderValue(pitchBar, pitchFill, value, 0.5, 2, function(v) pitchEffect.Octave = v end)
+    pitchBox.Text = string.format("%.2f", value)
+end
+
+local function setVolume(value)
+    value = setSliderValue(volumeBar, volumeFill, value, 0, 10, function(v) musicSound.Volume = v end)
+    volumeBox.Text = string.format("%.1f", value)
+end
+
+local function setPosition(value)
+    local length = musicSound.TimeLength
+    if length <= 0 then return end
+    value = math.clamp(value, 0, length)
+    musicSound.TimePosition = value
+    seekBox.Text = string.format("%.1f", value)
+end
+
+local function connectNumericBox(box, setter, minimum, maximum)
+    box.FocusLost:Connect(function()
+        local value = tonumber(box.Text)
+        if value then setter(math.clamp(value, minimum, maximum)) end
+    end)
+end
+
+connectNumericBox(speedBox, setSpeed, 0.5, 2)
+connectNumericBox(pitchBox, setPitch, 0.5, 2)
+connectNumericBox(volumeBox, setVolume, 0, 10)
+seekBox.FocusLost:Connect(function()
+    local value = tonumber(seekBox.Text)
+    if value and musicSound.TimeLength > 0 then
+        setPosition(math.clamp(value, 0, musicSound.TimeLength))
+    else
+        seekBox.Text = string.format("%.1f", musicSound.TimePosition)
+    end
+end)
+
+autoNextButton.MouseButton1Click:Connect(function()
+    autoNextEnabled = not autoNextEnabled
+    sharedEnv.__RobCatalogAutoNext = autoNextEnabled
+    autoNextButton.Text = autoNextEnabled and "Auto Next: ON" or "Auto Next: OFF"
+    autoNextButton.BackgroundColor3 = autoNextEnabled and Color3.fromRGB(120, 170, 230) or Color3.fromRGB(65, 65, 65)
+    musicSound.Looped = not autoNextEnabled
+end)
+
+local function setTrack(idx)
+    if #tracks == 0 then return end
+    trackIndex = ((idx - 1) % #tracks) + 1
+    local selected = tracks[trackIndex]
+    musicSound.Looped = not autoNextEnabled
+    musicSound:Stop()
+    musicSound.SoundId = selected.soundId
+    musicSound.TimePosition = 0
+    currentTrackLabel = selected.label
+    trackLabel.Text = currentTrackLabel
+    pauseButton.Text = "Pause"
+    pcall(function() musicSound:Play() end)
+end
+
+local function addCustomTrack()
+    local raw = (addSongBox.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if raw == "" then return end
+    local numericId = raw:match("^(%d+)$") or raw:match("rbxassetid://(%d+)$")
+    local newTrack
+    if numericId then
+        newTrack = { label = "ID: " .. numericId, soundId = "rbxassetid://" .. numericId, isDefault = false }
+    else
+        local filename = raw:gsub('^"(.*)"$', "%1"):gsub("^'", ""):gsub("'$", "")
+        filename = filename:gsub("\\", "/")
+        if not filename:lower():match("%.mp3$") then
+            filename = filename .. ".mp3"
+        end
+        local exists = false
+        if type(isfile) == "function" then
+            local okFile, result = pcall(isfile, filename)
+            exists = okFile and result == true
+        end
+        if not exists or type(getcustomasset) ~= "function" then return end
+        local okAsset, assetUri = pcall(getcustomasset, filename)
+        if not okAsset or type(assetUri) ~= "string" or assetUri == "" then return end
+        newTrack = { label = filename, soundId = assetUri, isDefault = false }
+    end
+    table.insert(sharedEnv.__RobCatalogSessionCustomMusicTracks, newTrack)
+    table.insert(tracks, newTrack)
+    addSongBox.Text = ""
+    setTrack(#tracks)
+end
+
+previousButton.MouseButton1Click:Connect(function() setTrack(trackIndex - 1) end)
+nextButton.MouseButton1Click:Connect(function() setTrack(trackIndex + 1) end)
+pauseButton.MouseButton1Click:Connect(function()
+    if musicSound.IsPlaying then
+        musicSound:Pause()
+        pauseButton.Text = "Play"
+    elseif musicSound.SoundId == "" then
+        setTrack(trackIndex)
+    else
+        pcall(function() musicSound:Resume() end)
+        pauseButton.Text = "Pause"
+    end
+end)
+
+addSongButton.MouseButton1Click:Connect(addCustomTrack)
+addSongBox.FocusLost:Connect(function(enterPressed)
+    if enterPressed then addCustomTrack() end
+end)     local musicInputConnections = {}
+    musicPanel.Destroying:Connect(function()
+        for _, connection in ipairs(musicInputConnections) do
+            pcall(function() connection:Disconnect() end)
+        end
+    end)
+
+    local function updateBarFromInput(bar, callback, minValue, maxValue)
+        local dragging = false
+        local function updateAt(x)
+            local ratio = math.clamp((x - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
+            callback(minValue + (maxValue - minValue) * ratio, ratio)
+        end
+        bar.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                updateAt(input.Position.X)
+            end
+        end)
+        table.insert(musicInputConnections, UserInputService.InputChanged:Connect(function(input)
+            if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                updateAt(input.Position.X)
+            end
+        end))
+        table.insert(musicInputConnections, UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = false
+            end
+        end))
+    end
+
+    updateBarFromInput(seekBar, function(_, ratio)
+        if musicSound.TimeLength > 0 then setPosition(ratio * musicSound.TimeLength) end
+    end, 0, 1)
+    updateBarFromInput(speedBar, function(value) setSpeed(value) end, 0.5, 2)
+    updateBarFromInput(pitchBar, function(value) setPitch(value) end, 0.5, 2)
+    updateBarFromInput(volumeBar, function(value) setVolume(value) end, 0, 10)
+
+    setSpeed(musicSound.PlaybackSpeed)
+    setPitch(pitchEffect.Octave)
+    setVolume(musicSound.Volume)
+
+    if musicSound.SoundId ~= "" then
+        for i, track in ipairs(tracks) do
+            if musicSound.SoundId == track.soundId then
+                trackIndex = i
+                currentTrackLabel = track.label
+                break
+            end
+        end
         trackLabel.Text = currentTrackLabel
-        trackLabel.Parent = musicPanel
+    end
+    pauseButton.Text = musicSound.IsPlaying and "Pause" or "Play"
 
-        local function makeMusicButton(label, xScale, widthScale)
-            local b = Instance.new("TextButton")
-            b.Size = UDim2.new(widthScale, -8, 0, 34)
-            b.Position = UDim2.new(xScale, 4, 0, 174)
-            b.BackgroundColor3 = Color3.fromRGB(100, 150, 215)
-            b.TextColor3 = Color3.new(1, 1, 1)
-            b.Font = Enum.Font.GothamBold
-            b.TextSize = 13
-            b.Text = label
-            b.Parent = musicPanel
-            Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
-            return b
-        end
-
-        local previousButton = makeMusicButton("Previous", 0, 1 / 3)
-        local pauseButton = makeMusicButton(musicSound.IsPlaying and "Pause" or "Play", 1 / 3, 1 / 3)
-        local nextButton = makeMusicButton("Next", 2 / 3, 1 / 3)
-
-        local addSongBox = Instance.new("TextBox")
-        addSongBox.Name = "AddSongInput"
-        addSongBox.Size = UDim2.new(1, -104, 0, 32)
-        addSongBox.Position = UDim2.new(0, 10, 0, 218)
-        addSongBox.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
-        addSongBox.TextColor3 = Color3.new(1, 1, 1)
-        addSongBox.PlaceholderColor3 = Color3.fromRGB(170, 170, 170)
-        addSongBox.PlaceholderText = "Song ID or Song.mp3"
-        addSongBox.ClearTextOnFocus = false
-        addSongBox.Font = Enum.Font.Gotham
-        addSongBox.TextSize = 13
-        addSongBox.Text = ""
-        addSongBox.Parent = musicPanel
-        Instance.new("UICorner", addSongBox).CornerRadius = UDim.new(0, 6)
-
-        local addSongButton = Instance.new("TextButton")
-        addSongButton.Size = UDim2.new(0, 82, 0, 32)
-        addSongButton.Position = UDim2.new(1, -92, 0, 218)
-        addSongButton.BackgroundColor3 = Color3.fromRGB(120, 170, 230)
-        addSongButton.TextColor3 = Color3.new(1, 1, 1)
-        addSongButton.Font = Enum.Font.GothamBold
-        addSongButton.TextSize = 13
-        addSongButton.Text = "Add"
-        addSongButton.Parent = musicPanel
-        Instance.new("UICorner", addSongButton).CornerRadius = UDim.new(0, 6)
-
-        local function makeControlLabel(text, y)
-            local label = Instance.new("TextLabel")
-            label.Size = UDim2.new(0, 92, 0, 20)
-            label.Position = UDim2.new(0, 12, 0, y)
-            label.BackgroundTransparency = 1
-            label.Text = text
-            label.TextColor3 = Color3.fromRGB(220, 220, 220)
-            label.Font = Enum.Font.Gotham
-            label.TextSize = 12
-            label.TextXAlignment = Enum.TextXAlignment.Left
-            label.Parent = musicPanel
-            return label
-        end
-
-        local function makeTrackBar(y, initialRatio)
-            local bar = Instance.new("TextButton")
-            bar.Size = UDim2.new(1, -202, 0, 14)
-            bar.Position = UDim2.new(0, 104, 0, y + 3)
-            bar.BackgroundColor3 = Color3.fromRGB(65, 65, 65)
-            bar.Text = ""
-            bar.AutoButtonColor = false
-            bar.Parent = musicPanel
-            Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
-
-            local fill = Instance.new("Frame")
-            fill.Size = UDim2.new(math.clamp(initialRatio or 0, 0, 1), 0, 1, 0)
-            fill.BackgroundColor3 = Color3.fromRGB(115, 165, 225)
-            fill.BorderSizePixel = 0
-            fill.Parent = bar
-            Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
-            return bar, fill
-        end
-
-        makeControlLabel("Position", 258)
-        local seekBar, seekFill = makeTrackBar(258, 0)
-
-        local seekValue = Instance.new("TextLabel")
-        seekValue.Size = UDim2.new(0, 96, 0, 18)
-        seekValue.Position = UDim2.new(0, 12, 0, 278)
-        seekValue.BackgroundTransparency = 1
-        seekValue.Text = "0:00 / 0:00"
-        seekValue.TextColor3 = Color3.fromRGB(175, 175, 175)
-        seekValue.Font = Enum.Font.Gotham
-        seekValue.TextSize = 11
-        seekValue.TextXAlignment = Enum.TextXAlignment.Left
-        seekValue.Parent = musicPanel
-
-        makeControlLabel("Speed", 302)
-        local speedBar, speedFill = makeTrackBar(302, 1 / 3)
-
-        local function makeNumericBox(name, y, initialText, placeholder)
-            local box = Instance.new("TextBox")
-            box.Name = name
-            box.Size = UDim2.new(0, 72, 0, 24)
-            box.Position = UDim2.new(1, -82, 0, y - 2)
-            box.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
-            box.TextColor3 = Color3.fromRGB(240, 240, 240)
-            box.PlaceholderColor3 = Color3.fromRGB(155, 155, 155)
-            box.PlaceholderText = placeholder or "Value"
-            box.ClearTextOnFocus = false
-            box.Font = Enum.Font.Gotham
-            box.TextSize = 12
-            box.Text = initialText
-            box.Parent = musicPanel
-            Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
-            return box
-        end
-
-        local speedBox = makeNumericBox("SpeedValue", 302, "1.00", "0.5-2")
-
-        makeControlLabel("Pitch", 334)
-        local pitchBar, pitchFill = makeTrackBar(334, 1 / 3)
-        local pitchBox = makeNumericBox("PitchValue", 334, "1.00", "0.5-2")
-
-        local seekBox = makeNumericBox("PositionValue", 258, "0", "Seconds")
-
-        makeControlLabel("Volume", 370)
-        local volumeBar, volumeFill = makeTrackBar(370, math.clamp(musicSound.Volume / 10, 0, 1))
-        local volumeBox = makeNumericBox("VolumeValue", 370, string.format("%.1f", musicSound.Volume), "0-10")
-
-        local autoNextEnabled = sharedEnv.__RobCatalogAutoNext == true
-        musicSound.Looped = not autoNextEnabled
-
-        local autoNextButton = Instance.new("TextButton")
-        autoNextButton.Name = "AutoNextToggle"
-        autoNextButton.Size = UDim2.new(1, -24, 0, 28)
-        autoNextButton.Position = UDim2.new(0, 12, 0, 402)
-        autoNextButton.BackgroundColor3 = autoNextEnabled and Color3.fromRGB(120, 170, 230) or Color3.fromRGB(65, 65, 65)
-        autoNextButton.TextColor3 = Color3.new(1, 1, 1)
-        autoNextButton.Font = Enum.Font.GothamBold
-        autoNextButton.TextSize = 12
-        autoNextButton.Text = autoNextEnabled and "Auto Next: ON" or "Auto Next: OFF"
-        autoNextButton.Parent = musicPanel
-        Instance.new("UICorner", autoNextButton).CornerRadius = UDim.new(0, 6)
-
-        local visualizerFrame = Instance.new("Frame")
-        visualizerFrame.Name = "LoudnessVisualizer"
-        visualizerFrame.Size = UDim2.new(1, -24, 0, 62)
-        visualizerFrame.Position = UDim2.new(0, 12, 0, 440)
-        visualizerFrame.BackgroundColor3 = Color3.fromRGB(28, 28, 28)
-        visualizerFrame.BorderSizePixel = 0
-        visualizerFrame.Parent = musicPanel
-        Instance.new("UICorner", visualizerFrame).CornerRadius = UDim.new(0, 6)
-
-        local visualizerBars = {}
-        for barIndex = 1, 24 do
-            local visualBar = Instance.new("Frame")
-            visualBar.Name = "LoudnessBar" .. barIndex
-            visualBar.AnchorPoint = Vector2.new(0, 1)
-            visualBar.Size = UDim2.new(1 / 24, -3, 0, 3)
-            visualBar.Position = UDim2.new((barIndex - 1) / 24, 2, 1, -4)
-            visualBar.BackgroundColor3 = Color3.fromRGB(115, 165, 225)
-            visualBar.BorderSizePixel = 0
-            visualBar.Parent = visualizerFrame
-            Instance.new("UICorner", visualBar).CornerRadius = UDim.new(1, 0)
-            table.insert(visualizerBars, visualBar)
-        end
-
-        local function formatTime(seconds)
-            seconds = math.max(0, math.floor(seconds or 0))
-            return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
-        end
-
-        local function setSliderValue(bar, fill, value, minValue, maxValue, setter)
-            value = math.clamp(value, minValue, maxValue)
-            local ratio = (value - minValue) / (maxValue - minValue)
-            fill.Size = UDim2.new(ratio, 0, 1, 0)
-            setter(value)
-            return value, ratio
-        end
-
-        local function setSpeed(value)
-            value = setSliderValue(speedBar, speedFill, value, 0.5, 2, function(v) musicSound.PlaybackSpeed = v end)
-            speedBox.Text = string.format("%.2f", value)
-        end
-
-        local function setPitch(value)
-            value = setSliderValue(pitchBar, pitchFill, value, 0.5, 2, function(v) pitchEffect.Octave = v end)
-            pitchBox.Text = string.format("%.2f", value)
-        end
-
-        local function setVolume(value)
-            value = setSliderValue(volumeBar, volumeFill, value, 0, 10, function(v) musicSound.Volume = v end)
-            volumeBox.Text = string.format("%.1f", value)
-        end
-
-        local function setPosition(value)
-            local length = musicSound.TimeLength
-            if length <= 0 then return end
-            value = math.clamp(value, 0, length)
-            musicSound.TimePosition = value
-            seekBox.Text = string.format("%.1f", value)
-        end
-
-        local function connectNumericBox(box, setter, minimum, maximum)
-            box.FocusLost:Connect(function()
-                local value = tonumber(box.Text)
-                if value then setter(math.clamp(value, minimum, maximum)) end
-            end)
-        end
-
-        connectNumericBox(speedBox, setSpeed, 0.5, 2)
-        connectNumericBox(pitchBox, setPitch, 0.5, 2)
-        connectNumericBox(volumeBox, setVolume, 0, 10)
-        seekBox.FocusLost:Connect(function()
-            local value = tonumber(seekBox.Text)
-            if value and musicSound.TimeLength > 0 then
-                setPosition(math.clamp(value, 0, musicSound.TimeLength))
-            else
-                seekBox.Text = string.format("%.1f", musicSound.TimePosition)
-            end
+    local function advanceToNextTrack()
+        if not autoNextEnabled or not musicPanel.Parent or musicPanel:GetAttribute("AutoAdvanceInProgress") then return end
+        musicPanel:SetAttribute("AutoAdvanceInProgress", true)
+        setTrack(trackIndex + 1)
+        task.delay(1, function()
+            musicPanel:SetAttribute("AutoAdvanceInProgress", false)
         end)
+    end
 
-        autoNextButton.MouseButton1Click:Connect(function()
-            autoNextEnabled = not autoNextEnabled
-            sharedEnv.__RobCatalogAutoNext = autoNextEnabled
-            autoNextButton.Text = autoNextEnabled and "Auto Next: ON" or "Auto Next: OFF"
-            autoNextButton.BackgroundColor3 = autoNextEnabled and Color3.fromRGB(120, 170, 230) or Color3.fromRGB(65, 65, 65)
-            musicSound.Looped = not autoNextEnabled
-        end)
-
-        local function setTrack(idx)
-            if #tracks == 0 then return end
-            trackIndex = ((idx - 1) % #tracks) + 1
-            local selected = tracks[trackIndex]
-            musicSound.Looped = not autoNextEnabled
-            musicSound:Stop()
-            musicSound.SoundId = selected.soundId
-            musicSound.TimePosition = 0
-            currentTrackLabel = selected.label
-            trackLabel.Text = currentTrackLabel
-            pauseButton.Text = "Pause"
-            pcall(function() musicSound:Play() end)
+    local musicEndedConnection = musicSound.Ended:Connect(function()
+        if autoNextEnabled then
+            advanceToNextTrack()
+        else
+            pauseButton.Text = "Play"
         end
+    end)
+    table.insert(musicInputConnections, musicEndedConnection)
 
-        local function addCustomTrack()
-            local raw = (addSongBox.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-            if raw == "" then return end
-            local numericId = raw:match("^(%d+)$") or raw:match("rbxassetid://(%d+)$")
-            local newTrack
-
-            if numericId then
-                newTrack = { label = "ID: " .. numericId, soundId = "rbxassetid://" .. numericId, isDefault = false }
-            else
-                local filename = raw:gsub('^"(.*)"$', "%1"):gsub("^'", ""):gsub("'$", "")
-                filename = filename:gsub("\\", "/")
-                if not filename:lower():match("%.mp3$") then
-                    filename = filename .. ".mp3"
-                end
-                local exists = false
-                if type(isfile) == "function" then
-                    local okFile, result = pcall(isfile, filename)
-                    exists = okFile and result == true
-                end
-                if not exists or type(getcustomasset) ~= "function" then return end
-                local okAsset, assetUri = pcall(getcustomasset, filename)
-                if not okAsset or type(assetUri) ~= "string" or assetUri == "" then return end
-                newTrack = { label = filename, soundId = assetUri, isDefault = false }
-            end
-
-            table.insert(sharedEnv.__RobCatalogSessionCustomMusicTracks, newTrack)
-            table.insert(tracks, newTrack)
-            addSongBox.Text = ""
-            setTrack(#tracks)
+    local musicUiConnection
+    musicUiConnection = RunService.RenderStepped:Connect(function(dt)
+        if not musicPanel.Parent then
+            if musicUiConnection then musicUiConnection:Disconnect() end
+            return
         end
-
-        previousButton.MouseButton1Click:Connect(function() setTrack(trackIndex - 1) end)
-        nextButton.MouseButton1Click:Connect(function() setTrack(trackIndex + 1) end)
-        pauseButton.MouseButton1Click:Connect(function()
-            if musicSound.IsPlaying then
-                musicSound:Pause()
-                pauseButton.Text = "Play"
-            elseif musicSound.SoundId == "" then
-                setTrack(trackIndex)
-            else
-                pcall(function() musicSound:Resume() end)
-                pauseButton.Text = "Pause"
-            end
-        end)
-
-        addSongButton.MouseButton1Click:Connect(addCustomTrack)
-        addSongBox.FocusLost:Connect(function(enterPressed)
-            if enterPressed then addCustomTrack() end
-        end)
-
-        local musicInputConnections = {}
-        musicPanel.Destroying:Connect(function()
-            for _, connection in ipairs(musicInputConnections) do
-                pcall(function() connection:Disconnect() end)
-            end
-        end)
-
-        local function updateBarFromInput(bar, callback, minValue, maxValue)
-            local dragging = false
-            local function updateAt(x)
-                local ratio = math.clamp((x - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
-                callback(minValue + (maxValue - minValue) * ratio, ratio)
-            end
-            bar.InputBegan:Connect(function(input)
-                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                    dragging = true
-                    updateAt(input.Position.X)
-                end
-            end)
-            table.insert(musicInputConnections, UserInputService.InputChanged:Connect(function(input)
-                if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-                    updateAt(input.Position.X)
-                end
-            end))
-            table.insert(musicInputConnections, UserInputService.InputEnded:Connect(function(input)
-                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                    dragging = false
-                end
-            end))
+        if musicSound.IsPlaying then
+            disk.Rotation = (disk.Rotation + dt * 120 * math.max(musicSound.PlaybackSpeed, 0.05)) % 360
         end
-
-        updateBarFromInput(seekBar, function(_, ratio)
-            if musicSound.TimeLength > 0 then setPosition(ratio * musicSound.TimeLength) end
-        end, 0, 1)
-        updateBarFromInput(speedBar, function(value) setSpeed(value) end, 0.5, 2)
-        updateBarFromInput(pitchBar, function(value) setPitch(value) end, 0.5, 2)
-        updateBarFromInput(volumeBar, function(value) setVolume(value) end, 0, 10)
-
-        setSpeed(musicSound.PlaybackSpeed)
-        setPitch(pitchEffect.Octave)
-        setVolume(musicSound.Volume)
-
-        if musicSound.SoundId ~= "" then
-            for i, track in ipairs(tracks) do
-                if musicSound.SoundId == track.soundId then
-                    trackIndex = i
-                    currentTrackLabel = track.label
-                    break
-                end
-            end
-            trackLabel.Text = currentTrackLabel
+        local length = musicSound.TimeLength
+        local position = musicSound.TimePosition
+        if length > 0 then
+            seekFill.Size = UDim2.new(math.clamp(position / length, 0, 1), 0, 1, 0)
+        else
+            seekFill.Size = UDim2.new(0, 0, 1, 0)
         end
-        pauseButton.Text = musicSound.IsPlaying and "Pause" or "Play"
-
-        local function advanceToNextTrack()
-            if not autoNextEnabled or not musicPanel.Parent or musicPanel:GetAttribute("AutoAdvanceInProgress") then return end
-            musicPanel:SetAttribute("AutoAdvanceInProgress", true)
-            setTrack(trackIndex + 1)
-            task.delay(1, function()
-                musicPanel:SetAttribute("AutoAdvanceInProgress", false)
-            end)
+        seekValue.Text = formatTime(position) .. " / " .. formatTime(length)
+        if not seekBox:IsFocused() then
+            seekBox.Text = string.format("%.1f", position)
         end
-
-        local musicEndedConnection = musicSound.Ended:Connect(function()
+        local loudness = musicSound.IsPlaying and musicSound.PlaybackLoudness or 0
+        local loudnessRatio = math.clamp(loudness / 1000, 0, 1)
+        for barIndex, visualBar in ipairs(visualizerBars) do
+            local wave = math.abs(math.sin((barIndex * 0.72) + os.clock() * 5))
+            local height = 3 + (loudnessRatio * (12 + wave * 38))
+            visualBar.Size = UDim2.new(1 / 24, -3, 0, math.clamp(height, 3, 56))
+        end
+        if not musicSound.IsPlaying and musicSound.SoundId ~= "" and musicSound.TimeLength > 0 and musicSound.TimePosition >= musicSound.TimeLength - 0.15 then
             if autoNextEnabled then
                 advanceToNextTrack()
             else
                 pauseButton.Text = "Play"
             end
-        end)
-        table.insert(musicInputConnections, musicEndedConnection)
+        end
+    end)
 
-        local musicUiConnection
-        musicUiConnection = RunService.RenderStepped:Connect(function(dt)
-            if not musicPanel.Parent then
-                if musicUiConnection then musicUiConnection:Disconnect() end
-                return
-            end
-            if musicSound.IsPlaying then
-                disk.Rotation = (disk.Rotation + dt * 120 * math.max(musicSound.PlaybackSpeed, 0.05)) % 360
-            end
-            local length = musicSound.TimeLength
-            local position = musicSound.TimePosition
-            if length > 0 then
-                seekFill.Size = UDim2.new(math.clamp(position / length, 0, 1), 0, 1, 0)
-            else
-                seekFill.Size = UDim2.new(0, 0, 1, 0)
-            end
-            seekValue.Text = formatTime(position) .. " / " .. formatTime(length)
-            if not seekBox:IsFocused() then
-                seekBox.Text = string.format("%.1f", position)
-            end
-            local loudness = musicSound.IsPlaying and musicSound.PlaybackLoudness or 0
-            local loudnessRatio = math.clamp(loudness / 1000, 0, 1)
-            for barIndex, visualBar in ipairs(visualizerBars) do
-                local wave = math.abs(math.sin((barIndex * 0.72) + os.clock() * 5))
-                local height = 3 + (loudnessRatio * (12 + wave * 38))
-                visualBar.Size = UDim2.new(1 / 24, -3, 0, math.clamp(height, 3, 56))
-            end
-            if not musicSound.IsPlaying and musicSound.SoundId ~= "" and musicSound.TimeLength > 0 and musicSound.TimePosition >= musicSound.TimeLength - 0.15 then
-                if autoNextEnabled then
-                    advanceToNextTrack()
-                else
-                    pauseButton.Text = "Play"
-                end
-            end
-        end)
+    loading = false
+    return
+end
 
-        loading = false
-        return
-    end
-end if currentAssetType == "Accessory Studio" then
+if currentAssetType == "Accessory Studio" then
     layout.Parent = nil
     scroll.Visible = true
     bodyFrame.Visible = false
     partSelector.Visible = false
     local contentWidth = math.max(frame.AbsoluteSize.X - 16, 320)
     scroll.CanvasSize = UDim2.new(0, contentWidth, 0, 550)
-
     local character = player.Character
     local accessories = {}
     if character then
@@ -4199,7 +3978,6 @@ end if currentAssetType == "Accessory Studio" then
             if child:IsA("Accessory") then table.insert(accessories, child) end
         end
     end
-
     local panel = Instance.new("Frame")
     panel.Name = "AccessoryStudioPanel"
     panel.Size = UDim2.new(0, contentWidth - 8, 0, 540)
@@ -4207,7 +3985,6 @@ end if currentAssetType == "Accessory Studio" then
     panel.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
     panel.Parent = scroll
     Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 8)
-
     local heading = Instance.new("TextLabel")
     heading.Size = UDim2.new(1, -16, 0, 30)
     heading.Position = UDim2.new(0, 8, 0, 5)
@@ -4217,7 +3994,6 @@ end if currentAssetType == "Accessory Studio" then
     heading.Font = Enum.Font.GothamBold
     heading.TextSize = 19
     heading.Parent = panel
-
     local viewport = Instance.new("ViewportFrame")
     viewport.Size = UDim2.new(0.43, -16, 0, 280)
     viewport.Position = UDim2.new(0, 8, 0, 42)
@@ -4226,21 +4002,17 @@ end if currentAssetType == "Accessory Studio" then
     viewport.LightColor = Color3.new(1, 1, 1)
     viewport.Parent = panel
     Instance.new("UICorner", viewport).CornerRadius = UDim.new(0, 6)
-
     local world = Instance.new("WorldModel")
     world.Parent = viewport
-
     local camera = Instance.new("Camera")
     camera.FieldOfView = 35
     camera.Parent = viewport
     viewport.CurrentCamera = camera
-
     local selectedAccessory, previewClone, previewCharacter, originalState, activeProfile
     local previewWeld, previewWeldBase, previewBodyPart, previewBodyAttachment, previewAccessoryAttachment
     local sliderControls = {}
     local colorValues, colorEnabled, scaleValue = { 255, 255, 255 }, false, 1
     local positionValues, rotationValues = { 0, 0, 0 }, { 0, 0, 0 }
-
     local function captureAccessoryState(acc)
         local state = { parts = {}, meshes = {}, weld = nil }
         local handle = acc:FindFirstChild("Handle")
@@ -4260,12 +4032,10 @@ end if currentAssetType == "Accessory Studio" then
         end
         return state
     end
-
     local function offsetCFrame()
         return CFrame.new(positionValues[1] / 100, positionValues[2] / 100, positionValues[3] / 100)
             * CFrame.Angles(math.rad(rotationValues[1]), math.rad(rotationValues[2]), math.rad(rotationValues[3]))
     end
-
     local function setAccessoryAppearance(acc, baseState, factor, color)
         if not acc or not baseState then return end
         local basePartsByName, baseMeshesByName = {}, {}
@@ -4287,17 +4057,14 @@ end if currentAssetType == "Accessory Studio" then
             end
         end
     end
-
     local function applyAccessoryChanges()
         if not selectedAccessory or not selectedAccessory.Parent or not originalState then return end
         local color = colorEnabled and Color3.fromRGB(colorValues[1], colorValues[2], colorValues[3]) or nil
         setAccessoryAppearance(selectedAccessory, originalState, scaleValue, color)
-
         local weldState = originalState.weld
         if weldState and weldState.instance and weldState.instance.Parent then
             weldState.instance.C0 = weldState.C0 * offsetCFrame()
         end
-
         local liveHandle = selectedAccessory:FindFirstChild("Handle")
         if liveHandle and liveHandle:IsA("BasePart") then
             local accAttachment = liveHandle:FindFirstChildWhichIsA("Attachment", true)
@@ -4330,12 +4097,8 @@ end if currentAssetType == "Accessory Studio" then
                 liveWeld.Part1 = liveHandle
                 liveWeld.C0 = bodyAttachment.CFrame * offsetCFrame()
                 liveWeld.C1 = accAttachment.CFrame
-            else
-                local baseCF = liveHandle:GetAttribute("AccessoryStudioBaseCFrame")
-                if not baseCF then end
             end
         end
-
         if previewClone and previewClone.Parent then
             local basePartsByName, baseMeshesByName = {}, {}
             for part, values in pairs(originalState.parts) do basePartsByName[part.Name] = values end
@@ -4356,7 +4119,6 @@ end if currentAssetType == "Accessory Studio" then
                 end
             end
         end
-
         if previewWeld and previewWeld.Parent and previewWeldBase then
             previewWeld.C0 = previewWeldBase.C0 * offsetCFrame()
             local handle = previewClone:FindFirstChild("Handle")
@@ -4366,7 +4128,6 @@ end if currentAssetType == "Accessory Studio" then
                 handle.CFrame = previewBodyPart.CFrame * baseAttachmentFrame * offsetCFrame() * accessoryAttachmentFrame:Inverse()
             end
         end
-
         if activeProfile then
             activeProfile.scale = scaleValue
             activeProfile.position = { positionValues[1], positionValues[2], positionValues[3] }
@@ -4383,197 +4144,1213 @@ end if currentAssetType == "Accessory Studio" then
             end)
             if AutoSaveOutfit then AutoSaveOutfit() end
         end
+    end local function updatePreview()
+    for _, child in ipairs(world:GetChildren()) do child:Destroy() end
+    previewClone, previewCharacter, previewWeld, previewWeldBase, previewBodyPart, previewBodyAttachment, previewAccessoryAttachment = nil, nil, nil, nil, nil, nil, nil
+    local liveCharacter = player.Character
+    if not liveCharacter then return end
+    local archivableFlags = {}
+    archivableFlags[liveCharacter] = liveCharacter.Archivable
+    liveCharacter.Archivable = true
+    for _, obj in ipairs(liveCharacter:GetDescendants()) do
+        archivableFlags[obj] = obj.Archivable
+        obj.Archivable = true
     end
-
-    local function updatePreview()
-        for _, child in ipairs(world:GetChildren()) do child:Destroy() end
-        previewClone, previewCharacter, previewWeld, previewWeldBase, previewBodyPart, previewBodyAttachment, previewAccessoryAttachment = nil, nil, nil, nil, nil, nil, nil
-
-        local liveCharacter = player.Character
-        if not liveCharacter then return end
-
-        local archivableFlags = {}
-        archivableFlags[liveCharacter] = liveCharacter.Archivable
-        liveCharacter.Archivable = true
-        for _, obj in ipairs(liveCharacter:GetDescendants()) do
-            archivableFlags[obj] = obj.Archivable
-            obj.Archivable = true
+    local ok, rig = pcall(function() return liveCharacter:Clone() end)
+    for obj, wasArchivable in pairs(archivableFlags) do
+        if obj and obj.Parent then obj.Archivable = wasArchivable end
+    end
+    if not ok or not rig then return end
+    for _, d in ipairs(rig:GetDescendants()) do
+        if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("Animator") then
+            d:Destroy()
+        elseif d:IsA("BasePart") then
+            d.Anchored = true
+            d.CanCollide = false
         end
-        local ok, rig = pcall(function() return liveCharacter:Clone() end)
-        for obj, wasArchivable in pairs(archivableFlags) do
-            if obj and obj.Parent then obj.Archivable = wasArchivable end
-        end
-        if not ok or not rig then return end
-
-        for _, d in ipairs(rig:GetDescendants()) do
-            if d:IsA("Script") or d:IsA("LocalScript") or d:IsA("Animator") then
-                d:Destroy()
-            elseif d:IsA("BasePart") then
-                d.Anchored = true
-                d.CanCollide = false
-            end
-        end
-        for _, child in ipairs(rig:GetChildren()) do
-            if child:IsA("Accessory") then child:Destroy() end
-        end
-        rig.Name = "StudioCharacterPreview"
-        rig.Parent = world
-        previewCharacter = rig
-        rig:PivotTo(CFrame.new(0, 0, 0))
-
-        if selectedAccessory then
-            local accClone
-            local catalogId = selectedAccessory:GetAttribute("CatalogId")
-            if catalogId then
-                local okAsset, loadedAsset = pcall(function()
-                    return game:GetObjects("rbxassetid://" .. tostring(catalogId))[1]
-                end)
-                if okAsset and loadedAsset then
-                    if loadedAsset:IsA("Accessory") then
-                        accClone = loadedAsset
+    end
+    for _, child in ipairs(rig:GetChildren()) do
+        if child:IsA("Accessory") then child:Destroy() end
+    end
+    rig.Name = "StudioCharacterPreview"
+    rig.Parent = world
+    previewCharacter = rig
+    rig:PivotTo(CFrame.new(0, 0, 0))
+    if selectedAccessory then
+        local accClone
+        local catalogId = selectedAccessory:GetAttribute("CatalogId")
+        if catalogId then
+            local okAsset, loadedAsset = pcall(function()
+                return game:GetObjects("rbxassetid://" .. tostring(catalogId))[1]
+            end)
+            if okAsset and loadedAsset then
+                if loadedAsset:IsA("Accessory") then
+                    accClone = loadedAsset
+                else
+                    local nestedAccessory = loadedAsset:FindFirstChildWhichIsA("Accessory", true)
+                    if nestedAccessory then
+                        nestedAccessory.Parent = nil
+                        loadedAsset:Destroy()
+                        accClone = nestedAccessory
                     else
-                        local nestedAccessory = loadedAsset:FindFirstChildWhichIsA("Accessory", true)
-                        if nestedAccessory then
-                            nestedAccessory.Parent = nil
-                            loadedAsset:Destroy()
-                            accClone = nestedAccessory
-                        else
-                            loadedAsset:Destroy()
-                        end
+                        loadedAsset:Destroy()
                     end
-                end
-            end
-
-            if not accClone then
-                local accessoryArchivable = {}
-                accessoryArchivable[selectedAccessory] = selectedAccessory.Archivable
-                selectedAccessory.Archivable = true
-                for _, obj in ipairs(selectedAccessory:GetDescendants()) do
-                    accessoryArchivable[obj] = obj.Archivable
-                    obj.Archivable = true
-                end
-                local okAcc, clonedAccessory = pcall(function() return selectedAccessory:Clone() end)
-                for obj, wasArchivable in pairs(accessoryArchivable) do
-                    if obj and obj.Parent then obj.Archivable = wasArchivable end
-                end
-                if okAcc then accClone = clonedAccessory end
-            end
-
-            if accClone then
-                local attached, bodyPart, bodyAttachment, accessoryAttachment, createdWeld = attachAccessoryToPreview(rig, accClone)
-                if attached then
-                    previewClone = accClone
-                    previewBodyPart, previewBodyAttachment, previewAccessoryAttachment = bodyPart, bodyAttachment, accessoryAttachment
-                    previewWeld = createdWeld
-                    if createdWeld then
-                        previewWeldBase = { C0 = createdWeld.C0, C1 = createdWeld.C1 }
-                    end
-                    for _, d in ipairs(accClone:GetDescendants()) do
-                        if d:IsA("BasePart") then
-                            d.Anchored = true
-                            d.CanCollide = false
-                        end
-                    end
-                    local previewColor = colorEnabled and Color3.fromRGB(colorValues[1], colorValues[2], colorValues[3]) or nil
-                    setAccessoryAppearance(accClone, originalState, scaleValue, previewColor)
                 end
             end
         end
-
-        local boxCFrame, boxSize = rig:GetBoundingBox()
-        local focus = boxCFrame.Position + Vector3.new(0, boxSize.Y * 0.08, 0)
-        local distance = math.max(boxSize.Magnitude * 1.35, 4)
-        camera.CFrame = CFrame.lookAt(focus + Vector3.new(0, boxSize.Y * 0.05, -distance), focus)
-        applyAccessoryChanges()
+        if not accClone then
+            local accessoryArchivable = {}
+            accessoryArchivable[selectedAccessory] = selectedAccessory.Archivable
+            selectedAccessory.Archivable = true
+            for _, obj in ipairs(selectedAccessory:GetDescendants()) do
+                accessoryArchivable[obj] = obj.Archivable
+                obj.Archivable = true
+            end
+            local okAcc, clonedAccessory = pcall(function() return selectedAccessory:Clone() end)
+            for obj, wasArchivable in pairs(accessoryArchivable) do
+                if obj and obj.Parent then obj.Archivable = wasArchivable end
+            end
+            if okAcc then accClone = clonedAccessory end
+        end
+        if accClone then
+            local attached, bodyPart, bodyAttachment, accessoryAttachment, createdWeld = attachAccessoryToPreview(rig, accClone)
+            if attached then
+                previewClone = accClone
+                previewBodyPart, previewBodyAttachment, previewAccessoryAttachment = bodyPart, bodyAttachment, accessoryAttachment
+                previewWeld = createdWeld
+                if createdWeld then
+                    previewWeldBase = { C0 = createdWeld.C0, C1 = createdWeld.C1 }
+                end
+                for _, d in ipairs(accClone:GetDescendants()) do
+                    if d:IsA("BasePart") then
+                        d.Anchored = true
+                        d.CanCollide = false
+                    end
+                end
+                local previewColor = colorEnabled and Color3.fromRGB(colorValues[1], colorValues[2], colorValues[3]) or nil
+                setAccessoryAppearance(accClone, originalState, scaleValue, previewColor)
+            end
+        end
     end
+    local boxCFrame, boxSize = rig:GetBoundingBox()
+    local focus = boxCFrame.Position + Vector3.new(0, boxSize.Y * 0.08, 0)
+    local distance = math.max(boxSize.Magnitude * 1.35, 4)
+    camera.CFrame = CFrame.lookAt(focus + Vector3.new(0, boxSize.Y * 0.05, -distance), focus)
+    applyAccessoryChanges()
+end
 
-    local choose = Instance.new("TextButton")
-    choose.Size = UDim2.new(0.43, -16, 0, 36)
-    choose.Position = UDim2.new(0, 8, 0, 330)
-    choose.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
-    choose.TextColor3 = Color3.new(1, 1, 1)
-    choose.Font = Enum.Font.Gotham
-    choose.TextSize = 13
-    choose.Text = #accessories > 0 and accessories[1].Name or "Equip an accessory first"
-    choose.Parent = panel
-    Instance.new("UICorner", choose).CornerRadius = UDim.new(0, 6)
+local choose = Instance.new("TextButton")
+choose.Size = UDim2.new(0.43, -16, 0, 36)
+choose.Position = UDim2.new(0, 8, 0, 330)
+choose.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+choose.TextColor3 = Color3.new(1, 1, 1)
+choose.Font = Enum.Font.Gotham
+choose.TextSize = 13
+choose.Text = #accessories > 0 and accessories[1].Name or "Equip an accessory first"
+choose.Parent = panel
+Instance.new("UICorner", choose).CornerRadius = UDim.new(0, 6)
 
-    local dropdown = Instance.new("ScrollingFrame")
-    dropdown.Size = UDim2.new(0.43, -16, 0, 100)
-    dropdown.Position = UDim2.new(0, 8, 0, 368)
-    dropdown.BackgroundColor3 = Color3.fromRGB(42, 42, 42)
-    dropdown.Visible = false
-    dropdown.ZIndex = 5
-    dropdown.ScrollBarThickness = 4
-    dropdown.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    dropdown.CanvasSize = UDim2.new()
-    dropdown.Parent = panel
-    Instance.new("UICorner", dropdown).CornerRadius = UDim.new(0, 6)
+local dropdown = Instance.new("ScrollingFrame")
+dropdown.Size = UDim2.new(0.43, -16, 0, 100)
+dropdown.Position = UDim2.new(0, 8, 0, 368)
+dropdown.BackgroundColor3 = Color3.fromRGB(42, 42, 42)
+dropdown.Visible = false
+dropdown.ZIndex = 5
+dropdown.ScrollBarThickness = 4
+dropdown.AutomaticCanvasSize = Enum.AutomaticSize.Y
+dropdown.CanvasSize = UDim2.new()
+dropdown.Parent = panel
+Instance.new("UICorner", dropdown).CornerRadius = UDim.new(0, 6)
 
-    local dropLayout = Instance.new("UIListLayout")
-    dropLayout.Padding = UDim.new(0, 2)
-    dropLayout.Parent = dropdown
+local dropLayout = Instance.new("UIListLayout")
+dropLayout.Padding = UDim.new(0, 2)
+dropLayout.Parent = dropdown
 
-    local function selectAccessory(acc)
-        selectedAccessory = acc
-        activeProfile = accessoryStudioProfiles[acc]
-        if not activeProfile then
-            local baseState = captureAccessoryState(acc)
-            local baseColor = Color3.new(1, 1, 1)
-            local baseHandle = acc:FindFirstChild("Handle")
-            if baseHandle and baseState.parts[baseHandle] then
-                baseColor = baseState.parts[baseHandle].Color
-            end
-            local savedScale = tonumber(acc:GetAttribute("AccessoryStudioScale")) or 1
-            local savedPosition, savedRotation, savedColor = { 0, 0, 0 }, { 0, 0, 0 }, { 255, 255, 255 }
-            pcall(function() savedPosition = HttpService:JSONDecode(acc:GetAttribute("AccessoryStudioPosition") or "[0,0,0]") end)
-            pcall(function() savedRotation = HttpService:JSONDecode(acc:GetAttribute("AccessoryStudioRotation") or "[0,0,0]") end)
-            pcall(function() savedColor = HttpService:JSONDecode(acc:GetAttribute("AccessoryStudioColor") or "[255,255,255]") end)
-            if acc:GetAttribute("AccessoryStudioModified") then
-                savedScale = math.clamp(savedScale, 0.05, 10)
-                if savedScale ~= 0 then
-                    for _, values in pairs(baseState.parts) do values.Size = values.Size / savedScale end
-                    for _, values in pairs(baseState.meshes) do values.Scale = values.Scale / savedScale end
-                end
-                activeProfile = {
-                    baseState = baseState, scale = savedScale,
-                    position = { tonumber(savedPosition[1]) or 0, tonumber(savedPosition[2]) or 0, tonumber(savedPosition[3]) or 0 },
-                    rotation = { tonumber(savedRotation[1]) or 0, tonumber(savedRotation[2]) or 0, tonumber(savedRotation[3]) or 0 },
-                    colorEnabled = acc:GetAttribute("AccessoryStudioColorEnabled") == true,
-                    color = { tonumber(savedColor[1]) or 255, tonumber(savedColor[2]) or 255, tonumber(savedColor[3]) or 255 }
-                }
-            else
-                activeProfile = {
-                    baseState = baseState, scale = 1,
-                    position = { 0, 0, 0 }, rotation = { 0, 0, 0 },
-                    colorEnabled = false,
-                    color = {
-                        math.floor(baseColor.R * 255 + 0.5),
-                        math.floor(baseColor.G * 255 + 0.5),
-                        math.floor(baseColor.B * 255 + 0.5)
-                    }
-                }
-            end
-            accessoryStudioProfiles[acc] = activeProfile
+local function selectAccessory(acc)
+    selectedAccessory = acc
+    activeProfile = accessoryStudioProfiles[acc]
+    if not activeProfile then
+        local baseState = captureAccessoryState(acc)
+        local baseColor = Color3.new(1, 1, 1)
+        local baseHandle = acc:FindFirstChild("Handle")
+        if baseHandle and baseState.parts[baseHandle] then
+            baseColor = baseState.parts[baseHandle].Color
         end
-        originalState = activeProfile.baseState
-        scaleValue = activeProfile.scale or 1
-        positionValues = { activeProfile.position[1], activeProfile.position[2], activeProfile.position[3] }
-        rotationValues = { activeProfile.rotation[1], activeProfile.rotation[2], activeProfile.rotation[3] }
-        colorEnabled = activeProfile.colorEnabled or false
-        if activeProfile.color then
-            colorValues = { activeProfile.color[1], activeProfile.color[2], activeProfile.color[3] }
+        local savedScale = tonumber(acc:GetAttribute("AccessoryStudioScale")) or 1
+        local savedPosition, savedRotation, savedColor = { 0, 0, 0 }, { 0, 0, 0 }, { 255, 255, 255 }
+        pcall(function() savedPosition = HttpService:JSONDecode(acc:GetAttribute("AccessoryStudioPosition") or "[0,0,0]") end)
+        pcall(function() savedRotation = HttpService:JSONDecode(acc:GetAttribute("AccessoryStudioRotation") or "[0,0,0]") end)
+        pcall(function() savedColor = HttpService:JSONDecode(acc:GetAttribute("AccessoryStudioColor") or "[255,255,255]") end)
+        if acc:GetAttribute("AccessoryStudioModified") then
+            savedScale = math.clamp(savedScale, 0.05, 10)
+            if savedScale ~= 0 then
+                for _, values in pairs(baseState.parts) do values.Size = values.Size / savedScale end
+                for _, values in pairs(baseState.meshes) do values.Scale = values.Scale / savedScale end
+            end
+            activeProfile = {
+                baseState = baseState, scale = savedScale,
+                position = { tonumber(savedPosition[1]) or 0, tonumber(savedPosition[2]) or 0, tonumber(savedPosition[3]) or 0 },
+                rotation = { tonumber(savedRotation[1]) or 0, tonumber(savedRotation[2]) or 0, tonumber(savedRotation[3]) or 0 },
+                colorEnabled = acc:GetAttribute("AccessoryStudioColorEnabled") == true,
+                color = { tonumber(savedColor[1]) or 255, tonumber(savedColor[2]) or 255, tonumber(savedColor[3]) or 255 }
+            }
         else
-            local baseHandle = acc:FindFirstChild("Handle")
-            local baseColor = baseHandle and originalState.parts[baseHandle] and originalState.parts[baseHandle].Color or Color3.new(1, 1, 1)
-            colorValues = {
-                math.floor(baseColor.R * 255 + 0.5),
-                math.floor(baseColor.G * 255 + 0.5),
-                math.floor(baseColor.B * 255 + 0.5)
+            activeProfile = {
+                baseState = baseState, scale = 1,
+                position = { 0, 0, 0 }, rotation = { 0, 0, 0 },
+                colorEnabled = false,
+                color = {
+                    math.floor(baseColor.R * 255 + 0.5),
+                    math.floor(baseColor.G * 255 + 0.5),
+                    math.floor(baseColor.B * 255 + 0.5)
+                }
             }
         end
-        choose.Text = acc and (acc:GetAttribute("DisplayName") or acc.Name) or "Choose accessory"
-        dropdown.Visible = false
-        updatePreview()
-        for _, sliderData in ipairs(sliderControls) do sliderData.refresh() end
+        accessoryStudioProfiles[acc] = activeProfile
     end
+    originalState = activeProfile.baseState
+    scaleValue = activeProfile.scale or 1
+    positionValues = { activeProfile.position[1], activeProfile.position[2], activeProfile.position[3] }
+    rotationValues = { activeProfile.rotation[1], activeProfile.rotation[2], activeProfile.rotation[3] }
+    colorEnabled = activeProfile.colorEnabled or false
+    if activeProfile.color then
+        colorValues = { activeProfile.color[1], activeProfile.color[2], activeProfile.color[3] }
+    else
+        local baseHandle = acc:FindFirstChild("Handle")
+        local baseColor = baseHandle and originalState.parts[baseHandle] and originalState.parts[baseHandle].Color or Color3.new(1, 1, 1)
+        colorValues = {
+            math.floor(baseColor.R * 255 + 0.5),
+            math.floor(baseColor.G * 255 + 0.5),
+            math.floor(baseColor.B * 255 + 0.5)
+        }
+    end
+    choose.Text = acc and (acc:GetAttribute("DisplayName") or acc.Name) or "Choose accessory"
+    dropdown.Visible = false
+    updatePreview()
+    for _, sliderData in ipairs(sliderControls) do sliderData.refresh() end
+end
+
+local function rebuildAccessoryOptions()
+    for _, child in ipairs(dropdown:GetChildren()) do
+        if child:IsA("GuiObject") then child:Destroy() end
+    end
+    table.clear(accessories)
+    local liveCharacter = player.Character
+    if liveCharacter then
+        for _, child in ipairs(liveCharacter:GetChildren()) do
+            if child:IsA("Accessory") then table.insert(accessories, child) end
+        end
+    end
+    choose.Text = #accessories > 0 and (selectedAccessory and selectedAccessory.Parent and (selectedAccessory:GetAttribute("DisplayName") or selectedAccessory.Name) or (accessories[1]:GetAttribute("DisplayName") or accessories[1].Name)) or "Equip an accessory first"
+    for _, acc in ipairs(accessories) do
+        local displayName = acc:GetAttribute("DisplayName")
+        local catalogId = acc:GetAttribute("CatalogId")
+        if (not displayName or displayName == "") and catalogId then
+            local okInfo, info = pcall(function()
+                return game:GetService("MarketplaceService"):GetProductInfo(tonumber(catalogId))
+            end)
+            if okInfo and info and info.Name then
+                displayName = info.Name
+                pcall(function() acc:SetAttribute("DisplayName", displayName) end)
+            end
+        end
+        local opt = Instance.new("TextButton")
+        opt.Size = UDim2.new(1, -4, 0, 28)
+        opt.BackgroundColor3 = Color3.fromRGB(55, 55, 55)
+        opt.TextColor3 = Color3.new(1, 1, 1)
+        opt.Font = Enum.Font.Gotham
+        opt.TextSize = 12
+        opt.Text = displayName or acc.Name
+        opt.ZIndex = 6
+        opt.Parent = dropdown
+        opt.MouseButton1Click:Connect(function() selectAccessory(acc) end)
+    end
+end
+
+rebuildAccessoryOptions()
+dropdown.ZIndex = 5
+choose.MouseButton1Click:Connect(function()
+    rebuildAccessoryOptions()
+    dropdown.Visible = not dropdown.Visible
+end)
+
+local function addSlider(labelText, y, minVal, maxVal, initial, onChanged, suffix)
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0.34, -10, 0, 18)
+    label.Position = UDim2.new(0.46, 8, 0, y)
+    label.BackgroundTransparency = 1
+    label.TextColor3 = Color3.new(1, 1, 1)
+    label.Font = Enum.Font.Gotham
+    label.TextSize = 12
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Text = labelText .. ": " .. tostring(initial) .. (suffix or "")
+    label.Parent = panel
+    local slider = Instance.new("TextButton")
+    slider.Size = UDim2.new(0.34, -10, 0, 12)
+    slider.Position = UDim2.new(0.46, 8, 0, y + 18)
+    slider.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+    slider.Text = ""
+    slider.Parent = panel
+    Instance.new("UICorner", slider).CornerRadius = UDim.new(1, 0)
+    local valueBox = Instance.new("TextBox")
+    valueBox.Size = UDim2.new(0.16, -6, 0, 24)
+    valueBox.Position = UDim2.new(0.81, 0, 0, y + 12)
+    valueBox.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
+    valueBox.BorderSizePixel = 0
+    valueBox.TextColor3 = Color3.new(1, 1, 1)
+    valueBox.Font = Enum.Font.Gotham
+    valueBox.TextSize = 12
+    valueBox.ClearTextOnFocus = false
+    valueBox.Text = tostring(initial)
+    valueBox.Parent = panel
+    Instance.new("UICorner", valueBox).CornerRadius = UDim.new(0, 4)
+    local fill = Instance.new("Frame")
+    fill.BackgroundColor3 = Color3.fromRGB(120, 170, 230)
+    fill.Size = UDim2.new((initial - minVal) / (maxVal - minVal), 0, 1, 0)
+    fill.Parent = slider
+    Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+    local function setValue(value, fireCallback)
+        value = math.clamp(value, minVal, maxVal)
+        if suffix == "x" then
+            value = math.floor(value * 10 + 0.5) / 10
+        else
+            value = math.floor(value + 0.5)
+        end
+        label.Text = labelText
+        valueBox.Text = tostring(value)
+        fill.Size = UDim2.new((value - minVal) / (maxVal - minVal), 0, 1, 0)
+        if fireCallback then onChanged(value) end
+    end
+    valueBox.FocusLost:Connect(function()
+        local parsed = tonumber(valueBox.Text)
+        if parsed then
+            setValue(parsed, true)
+        else
+            local current = tonumber((valueBox.Text or ""):match("^%s*([%+%-]?[%d%.]+)"))
+            if current then
+                setValue(current, true)
+            else
+                local value = initial
+                if labelText == "Size" then value = scaleValue
+                elseif labelText == "Position X" then value = positionValues[1]
+                elseif labelText == "Position Y" then value = positionValues[2]
+                elseif labelText == "Position Z" then value = positionValues[3]
+                elseif labelText == "Rotation X" then value = rotationValues[1]
+                elseif labelText == "Rotation Y" then value = rotationValues[2]
+                elseif labelText == "Rotation Z" then value = rotationValues[3]
+                elseif labelText == "Red" then value = colorValues[1]
+                elseif labelText == "Green" then value = colorValues[2]
+                elseif labelText == "Blue" then value = colorValues[3]
+                end
+                setValue(value, false)
+            end
+        end
+    end)
+    local dragging = false
+    local function fromX(x)
+        local alpha = math.clamp((x - slider.AbsolutePosition.X) / math.max(slider.AbsoluteSize.X, 1), 0, 1)
+        setValue(minVal + (maxVal - minVal) * alpha, true)
+    end
+    slider.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            fromX(input.Position.X)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            fromX(input.Position.X)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+    table.insert(sliderControls, { refresh = function()
+        local value = initial
+        if labelText == "Size" then value = scaleValue
+        elseif labelText == "Position X" then value = positionValues[1]
+        elseif labelText == "Position Y" then value = positionValues[2]
+        elseif labelText == "Position Z" then value = positionValues[3]
+        elseif labelText == "Rotation X" then value = rotationValues[1]
+        elseif labelText == "Rotation Y" then value = rotationValues[2]
+        elseif labelText == "Rotation Z" then value = rotationValues[3]
+        elseif labelText == "Red" then value = colorValues[1]
+        elseif labelText == "Green" then value = colorValues[2]
+        elseif labelText == "Blue" then value = colorValues[3]
+        end
+        setValue(value, false)
+    end })
+end
+
+addSlider("Size", 42, 0.5, 2, 1, function(v) scaleValue = v; applyAccessoryChanges() end, "x")
+addSlider("Position X", 84, -180, 180, 0, function(v) positionValues[1] = v; applyAccessoryChanges() end, "")
+addSlider("Position Y", 126, -180, 180, 0, function(v) positionValues[2] = v; applyAccessoryChanges() end, "")
+addSlider("Position Z", 168, -180, 180, 0, function(v) positionValues[3] = v; applyAccessoryChanges() end, "")
+addSlider("Rotation X", 210, -180, 180, 0, function(v) rotationValues[1] = v; applyAccessoryChanges() end, "")
+addSlider("Rotation Y", 252, -180, 180, 0, function(v) rotationValues[2] = v; applyAccessoryChanges() end, "")
+addSlider("Rotation Z", 294, -180, 180, 0, function(v) rotationValues[3] = v; applyAccessoryChanges() end, "")
+addSlider("Red", 336, 0, 255, 255, function(v) colorValues[1] = v; colorEnabled = true; applyAccessoryChanges() end, "")
+addSlider("Green", 378, 0, 255, 255, function(v) colorValues[2] = v; colorEnabled = true; applyAccessoryChanges() end, "")
+addSlider("Blue", 420, 0, 255, 255, function(v) colorValues[3] = v; colorEnabled = true; applyAccessoryChanges() end, "")             local reset = Instance.new("TextButton")
+            reset.Size = UDim2.new(0.53, -16, 0, 32)
+            reset.Position = UDim2.new(0.46, 8, 0, 462)
+            reset.BackgroundColor3 = Color3.fromRGB(170, 75, 65)
+            reset.Text = "Reset Settings"
+            reset.TextColor3 = Color3.new(1, 1, 1)
+            reset.Font = Enum.Font.GothamBold
+            reset.TextSize = 12
+            reset.Parent = panel
+            Instance.new("UICorner", reset).CornerRadius = UDim.new(0, 6)
+            reset.MouseButton1Click:Connect(function()
+                if not selectedAccessory or not originalState then return end
+                scaleValue = 1
+                positionValues = { 0, 0, 0 }
+                rotationValues = { 0, 0, 0 }
+                local baseHandle = selectedAccessory:FindFirstChild("Handle")
+                local baseColor = baseHandle and originalState.parts[baseHandle] and originalState.parts[baseHandle].Color or Color3.new(1, 1, 1)
+                colorValues = {
+                    math.floor(baseColor.R * 255 + 0.5),
+                    math.floor(baseColor.G * 255 + 0.5),
+                    math.floor(baseColor.B * 255 + 0.5)
+                }
+                colorEnabled = false
+                for part, values in pairs(originalState.parts) do
+                    if part and part.Parent then
+                        part.Size = values.Size
+                        part.Color = values.Color
+                        part.Transparency = values.Transparency
+                    end
+                end
+                for mesh, values in pairs(originalState.meshes) do
+                    if mesh and mesh.Parent then
+                        mesh.Scale = values.Scale
+                        mesh.VertexColor = values.VertexColor
+                    end
+                end
+                if originalState.weld and originalState.weld.instance and originalState.weld.instance.Parent then
+                    originalState.weld.instance.C0 = originalState.weld.C0
+                    originalState.weld.instance.C1 = originalState.weld.C1
+                end
+                if activeProfile then
+                    activeProfile.scale = 1
+                    activeProfile.position = { 0, 0, 0 }
+                    activeProfile.rotation = { 0, 0, 0 }
+                    activeProfile.colorEnabled = false
+                    activeProfile.color = { colorValues[1], colorValues[2], colorValues[3] }
+                end
+                updatePreview()
+                for _, sliderData in ipairs(sliderControls) do sliderData.refresh() end
+            end)
+            local refresh = Instance.new("TextButton")
+            refresh.Size = UDim2.new(0.53, -16, 0, 30)
+            refresh.Position = UDim2.new(0.46, 8, 0, 498)
+            refresh.BackgroundColor3 = Color3.fromRGB(100, 150, 215)
+            refresh.Text = "Refresh Accessories"
+            refresh.TextColor3 = Color3.new(1, 1, 1)
+            refresh.Font = Enum.Font.GothamBold
+            refresh.TextSize = 12
+            refresh.Parent = panel
+            Instance.new("UICorner", refresh).CornerRadius = UDim.new(0, 6)
+            refresh.MouseButton1Click:Connect(function() loadMore(true) end)
+            if #accessories > 0 then selectAccessory(accessories[1]) end
+            loading = false
+            return
+        end
+
+        layout.Parent = scroll
+        scroll.Visible = true
+
+        if currentAssetType == "Body" then
+            scroll.Visible = false
+            bodyFrame.Visible = true
+            partSelector.Visible = true
+            for _, v in ipairs(bodyScroll:GetChildren()) do
+                if v:IsA("TextButton") then v:Destroy() end
+            end
+            local function Apply(color)
+                local character = player.Character
+                if not character then return end
+                local Groups = {
+                    ["Head"] = { "Head" },
+                    ["Torso"] = { "UpperTorso", "LowerTorso" },
+                    ["Left Arm"] = { "LeftUpperArm", "LeftLowerArm", "LeftHand" },
+                    ["Right Arm"] = { "RightUpperArm", "RightLowerArm", "RightHand" },
+                    ["Left Leg"] = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot" },
+                    ["Right Leg"] = { "RightUpperLeg", "RightLowerLeg", "RightFoot" },
+                }
+                if character:FindFirstChild("UpperTorso") then
+                    if SelectedBodyPart == "All" then
+                        for _, parts in pairs(Groups) do
+                            for _, name in ipairs(parts) do
+                                local p = character:FindFirstChild(name)
+                                if p then p.Color = color end
+                            end
+                        end
+                    else
+                        for _, name in ipairs(Groups[SelectedBodyPart] or {}) do
+                            local p = character:FindFirstChild(name)
+                            if p then p.Color = color end
+                        end
+                    end
+                else
+                    if SelectedBodyPart == "All" then
+                        for _, name in ipairs({ "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }) do
+                            local p = character:FindFirstChild(name)
+                            if p then p.Color = color end
+                        end
+                    else
+                        local p = character:FindFirstChild(SelectedBodyPart)
+                        if p then p.Color = color end
+                    end
+                end
+                local bodyColorsInstance = character:FindFirstChildOfClass("BodyColors")
+                if bodyColorsInstance then
+                    local bodyColorProperties = { ["Head"] = "HeadColor3", ["Torso"] = "TorsoColor3", ["Left Arm"] = "LeftArmColor3", ["Right Arm"] = "RightArmColor3", ["Left Leg"] = "LeftLegColor3", ["Right Leg"] = "RightLegColor3" }
+                    local r15Properties = { Head = "HeadColor3", UpperTorso = "TorsoColor3", LowerTorso = "TorsoColor3", LeftUpperArm = "LeftArmColor3", LeftLowerArm = "LeftArmColor3", LeftHand = "LeftArmColor3", RightUpperArm = "RightArmColor3", RightLowerArm = "RightArmColor3", RightHand = "RightArmColor3", LeftUpperLeg = "LeftLegColor3", LeftLowerLeg = "LeftLegColor3", LeftFoot = "LeftLegColor3", RightUpperLeg = "RightLegColor3", RightLowerLeg = "RightLegColor3", RightFoot = "RightLegColor3" }
+                    if SelectedBodyPart == "All" then
+                        for _, prop in pairs(bodyColorProperties) do bodyColorsInstance[prop] = color end
+                    else
+                        local legacyProp = bodyColorProperties[SelectedBodyPart]
+                        if legacyProp then bodyColorsInstance[legacyProp] = color end
+                        for partName, prop in pairs(r15Properties) do
+                            if (SelectedBodyPart == "Torso" and (partName == "UpperTorso" or partName == "LowerTorso"))
+                                or (SelectedBodyPart == "Left Arm" and partName:find("Left"))
+                                or (SelectedBodyPart == "Right Arm" and partName:find("Right") and (partName:find("Arm") or partName == "RightHand"))
+                                or (SelectedBodyPart == "Left Leg" and partName:find("Left") and (partName:find("Leg") or partName == "LeftFoot"))
+                                or (SelectedBodyPart == "Right Leg" and partName:find("Right") and (partName:find("Leg") or partName == "RightFoot"))
+                                or (SelectedBodyPart == "Head" and partName == "Head") then
+                                bodyColorsInstance[prop] = color
+                            end
+                        end
+                    end
+                end
+                AutoSaveOutfit()
+            end
+            for _, color in ipairs(BodyColors) do
+                local b = Instance.new("TextButton")
+                b.Size = UDim2.new(0, 50, 0, 50)
+                b.BackgroundColor3 = color
+                b.Text = ""
+                b.Parent = bodyScroll
+                Instance.new("UICorner", b)
+                b.MouseButton1Click:Connect(function() Apply(color) end)
+            end
+            loading = false
+            return
+        end
+
+        rgbBox.FocusLost:Connect(function(enter)
+            local r, g, b = rgbBox.Text:match("^%s*(%d+)%s*[,;]%s*(%d+)%s*[,;]%s*(%d+)%s*$")
+            if r then
+                r = math.clamp(tonumber(r), 0, 255)
+                g = math.clamp(tonumber(g), 0, 255)
+                b = math.clamp(tonumber(b), 0, 255)
+                local color = Color3.fromRGB(r, g, b)
+                local character = player.Character
+                if SelectedBodyPart == "All" then
+                    for _, name in ipairs({ "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }) do
+                        local part = character:FindFirstChild(name)
+                        if part then part.Color = color end
+                    end
+                else
+                    local part = character:FindFirstChild(SelectedBodyPart)
+                    if part then part.Color = color end
+                end
+                local bc = character:FindFirstChildOfClass("BodyColors")
+                if bc then
+                    local props = { Head = "HeadColor3", Torso = "TorsoColor3", ["Left Arm"] = "LeftArmColor3", ["Right Arm"] = "RightArmColor3", ["Left Leg"] = "LeftLegColor3", ["Right Leg"] = "RightLegColor3" }
+                    if SelectedBodyPart == "All" then
+                        for _, prop in pairs(props) do bc[prop] = color end
+                    elseif props[SelectedBodyPart] then
+                        bc[props[SelectedBodyPart]] = color
+                    end
+                end
+                AutoSaveOutfit()
+            end
+        end)
+
+        if currentAssetType == "Outfits" then
+            clearItems()
+            scroll.CanvasPosition = Vector2.zero
+            local save = Instance.new("TextButton")
+            save.Size = UDim2.new(1, -12, 0, 40)
+            save.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+            save.Text = "Save Current Outfit"
+            save.TextColor3 = Color3.new(1, 1, 1)
+            save.Font = Enum.Font.GothamBold
+            save.TextSize = 16
+            save.Parent = scroll
+            Instance.new("UICorner", save)
+            save.MouseButton1Click:Connect(function()
+                table.insert(SavedOutfits, { Name = "Outfit " .. #SavedOutfits + 1, Data = GetCurrentOutfit() })
+                SaveOutfits()
+                loadMore(true)
+            end)
+            for i, outfit in ipairs(SavedOutfits) do
+                local row = Instance.new("Frame")
+                row.Size = UDim2.new(1, -12, 0, 96)
+                row.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+                row.Parent = scroll
+                Instance.new("UICorner", row)
+                local label = Instance.new("TextLabel")
+                label.Size = UDim2.new(1, -10, 0, 24)
+                label.Position = UDim2.new(0, 5, 0, 2)
+                label.BackgroundTransparency = 1
+                label.Text = outfit.Name
+                label.TextColor3 = Color3.new(1, 1, 1)
+                label.Font = Enum.Font.GothamBold
+                label.TextSize = 15
+                label.TextXAlignment = Enum.TextXAlignment.Center
+                label.TextWrapped = true
+                label.TextScaled = true
+                label.Parent = row
+                local equip = Instance.new("TextButton")
+                equip.Size = UDim2.new(0.30, -5, 0, 28)
+                equip.Position = UDim2.new(0.02, 0, 0, 32)
+                equip.BackgroundColor3 = Color3.fromRGB(120, 170, 230)
+                equip.Text = "Equip"
+                equip.TextColor3 = Color3.new(1, 1, 1)
+                equip.Font = Enum.Font.GothamBold
+                equip.TextSize = 14
+                equip.TextScaled = true
+                equip.TextWrapped = true
+                equip.Parent = row
+                Instance.new("UICorner", equip)
+                local delete = Instance.new("TextButton")
+                delete.Size = UDim2.new(0.30, -5, 0, 28)
+                delete.Position = UDim2.new(0.68, 0, 0, 32)
+                delete.BackgroundColor3 = Color3.fromRGB(170, 60, 60)
+                delete.Text = "Delete"
+                delete.TextColor3 = Color3.new(1, 1, 1)
+                delete.Font = Enum.Font.GothamBold
+                delete.TextSize = 14
+                delete.TextScaled = true
+                delete.TextWrapped = true
+                delete.Parent = row
+                Instance.new("UICorner", delete)
+                local renameBox = Instance.new("TextBox")
+                renameBox.Size = UDim2.new(0.60, -5, 0, 28)
+                renameBox.Position = UDim2.new(0.02, 0, 0, 64)
+                renameBox.BackgroundColor3 = Color3.fromRGB(55, 55, 55)
+                renameBox.TextColor3 = Color3.new(1, 1, 1)
+                renameBox.PlaceholderText = "New outfit name"
+                renameBox.Text = outfit.Name
+                renameBox.ClearTextOnFocus = false
+                renameBox.Font = Enum.Font.Gotham
+                renameBox.TextSize = 12
+                renameBox.TextScaled = true
+                renameBox.TextWrapped = true
+                renameBox.Parent = row
+                Instance.new("UICorner", renameBox)
+                local renameButton = Instance.new("TextButton")
+                renameButton.Size = UDim2.new(0.34, -5, 0, 28)
+                renameButton.Position = UDim2.new(0.64, 0, 0, 64)
+                renameButton.BackgroundColor3 = Color3.fromRGB(70, 100, 150)
+                renameButton.TextColor3 = Color3.new(1, 1, 1)
+                renameButton.Text = "Rename"
+                renameButton.Font = Enum.Font.GothamBold
+                renameButton.TextSize = 12
+                renameButton.TextScaled = true
+                renameButton.TextWrapped = true
+                renameButton.Parent = row
+                Instance.new("UICorner", renameButton)
+                renameButton.MouseButton1Click:Connect(function()
+                    local newName = renameBox.Text:gsub("^%s+", ""):gsub("%s+$", "")
+                    if newName ~= "" then
+                        outfit.Name = newName
+                        SaveOutfits()
+                        label.Text = newName
+                        renameBox.Text = newName
+                    end
+                end)
+                equip.MouseButton1Click:Connect(function()
+                    local data = outfit.Data
+                    local character = player.Character
+                    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                    local requiresR15 = type(data) == "table" and (data.RigType == "R15" or data.DynamicHead ~= nil or data.BodyBundleState ~= nil or (type(data.LayeredItems) == "table" and #data.LayeredItems > 0))
+                    if requiresR15 and (not humanoid or humanoid.RigType ~= Enum.HumanoidRigType.R15) then return end
+                    LoadSavedOutfit(data)
+                    if data and data.AnimationSlots and restoreSavedAnimationSlots then
+                        task.delay(0.5, function() restoreSavedAnimationSlots(data.AnimationSlots) end)
+                    end
+                    if data and data.BodyBundleState and data.BodyBundleState.Id then
+                        task.delay(0.8, function()
+                            if player.Character ~= character then return end
+                            bodyBundleAutoRestoreState = data.BodyBundleState
+                            for group, enabled in pairs(data.BodyBundleState.Selected or {}) do
+                                bodyBundleSelected[group] = enabled == true
+                            end
+                            bodyBundleHipHeight = tonumber(data.BodyBundleState.HipHeight) or bodyBundleHipHeight
+                            openBodyBundlesTab({ Id = data.BodyBundleState.Id, Name = "Restoring saved body bundle" }, true)
+                        end)
+                    end
+                end)
+                delete.MouseButton1Click:Connect(function()
+                    table.remove(SavedOutfits, i)
+                    SaveOutfits()
+                    loadMore(true)
+                end)
+            end
+            loading = false
+            return
+        end
+
+        if currentAssetType == "Anim Packs" then
+            if not animPacksIsR15 then loading = false; return end
+            if catalogPages then pcall(function() catalogPages:AdvanceToNextPageAsync() end) end
+            if catalogPages then
+                local ok, items = pcall(function() return catalogPages:GetCurrentPage() end)
+                if ok and type(items) == "table" then
+                    for _, item in ipairs(items) do addAnimationBundleCard(item) end
+                end
+                scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y)
+            end
+            loading = false
+            return
+        end
+
+        if currentAssetType == "Settings" then
+            clearItems()
+            layout.Parent = nil
+            scroll.CanvasPosition = Vector2.zero
+            local container = Instance.new("Frame")
+            container.Size = UDim2.new(1, 0, 0, 55)
+            container.BackgroundTransparency = 1
+            container.Parent = scroll
+            local label = Instance.new("TextLabel")
+            label.Size = UDim2.new(0, 160, 0, 35)
+            label.Position = UDim2.new(0, 10, 0, 5)
+            label.BackgroundTransparency = 1
+            label.Text = "Auto Char Load"
+            label.TextXAlignment = Enum.TextXAlignment.Left
+            label.Font = Enum.Font.GothamBold
+            label.TextSize = 18
+            label.TextColor3 = Color3.new(1, 1, 1)
+            label.Parent = container
+            local toggle = Instance.new("TextButton")
+            toggle.Size = UDim2.new(0, 32, 0, 32)
+            toggle.Position = UDim2.new(0, 180, 0, 7)
+            toggle.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+            toggle.Text = Settings.AutoLoad and "✓" or ""
+            toggle.TextColor3 = Color3.fromRGB(120, 170, 230)
+            toggle.Font = Enum.Font.GothamBold
+            toggle.TextSize = 22
+            toggle.Parent = container
+            Instance.new("UICorner", toggle)
+            toggle.MouseButton1Click:Connect(function()
+                Settings.AutoLoad = not Settings.AutoLoad
+                toggle.Text = Settings.AutoLoad and "✓" or ""
+                SaveSettings()
+            end)
+            scroll.CanvasSize = UDim2.new(0, 0, 0, 55)
+            loading = false
+            return
+        end
+
+        if currentAssetType == "Favorites" then
+            layout.Parent = scroll
+            layout.CellSize = UDim2.new(0, 100, 0, 120)
+            layout.CellPadding = UDim2.new(0, 5, 0, 5)
+            local keys = {}
+            for key in pairs(Favorites) do table.insert(keys, key) end
+            table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+            for _, key in ipairs(keys) do
+                local saved = Favorites[key]
+                if type(saved) == "table" and tonumber(saved.Id or key) then
+                    local typeName = tostring(saved.AssetType or "")
+                    local enumType = Enum.AvatarAssetType[typeName]
+                    addItem({ Id = tonumber(saved.Id or key), Name = tostring(saved.Name or ("Asset " .. key)), AssetType = enumType or Enum.AvatarAssetType.Hat })
+                end
+            end
+            scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y)
+            loading = false
+            return
+        end
+
+        if currentAssetType == "Bundles" then
+            clearItems()
+            for _, folder in ipairs(BundlesContainer:GetChildren()) do
+                local button = Instance.new("ImageButton")
+                button.Size = UDim2.new(0, 100, 0, 120)
+                button.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+                button.Parent = scroll
+                Instance.new("UICorner", button).CornerRadius = UDim.new(0, 8)
+                local label = Instance.new("TextLabel")
+                label.Size = UDim2.new(1, 0, 1, 0)
+                label.BackgroundTransparency = 1
+                label.TextScaled = true
+                label.Text = folder.Name
+                label.TextColor3 = Color3.new(1, 1, 1)
+                label.Parent = button
+                button.MouseButton1Click:Connect(function() openBundle(folder) end)
+            end
+            loading = false
+            return
+        end
+
+        if currentIsLayeredClothingTab then
+            local character = player.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            if not humanoid or humanoid.RigType ~= Enum.HumanoidRigType.R15 then
+                clearItems()
+                emptyText.Text = "Layered Clothing requires an R15 character. Switch to R15 and respawn."
+                emptyState.Visible = true
+                loading = false
+                return
+            end
+            local params = CatalogSearchParams.new()
+            params.SearchKeyword = (currentQuery or ""):gsub("^%s+", ""):gsub("%s+$", "")
+            params.AssetTypes = { currentAssetType }
+            pcall(function() params.Limit = 30 end)
+            pcall(function() params.IncludeOffSale = catalogAdvancedFilters.includeOffSale end)
+            pcall(function() params.SortType = Enum.CatalogSortType.Relevance end)
+            local ok, pages = pcall(function()
+                return AvatarEditorService:SearchCatalogAsync(params)
+            end)
+            if not ok then
+                emptyText.Text = "Layered Clothing search failed: " .. tostring(pages)
+                emptyState.Visible = true
+                loading = false
+                return
+            end
+            catalogPages = pages
+        elseif currentAssetType == Enum.AvatarAssetType.DynamicHead then
+            local params = CatalogSearchParams.new()
+            params.SearchKeyword = (currentQuery or ""):gsub("^%s+", ""):gsub("%s+$", "")
+            params.AssetTypes = { Enum.AvatarAssetType.DynamicHead }
+            pcall(function() params.Limit = 30 end)
+            local sortNames = { Relevance = "Relevance", BestSelling = "BestSelling", Popular = "MostPopular", ["Recently Published"] = "RecentlyCreated" }
+            local sortName = sortNames[catalogAdvancedFilters.sortType] or "Relevance"
+            pcall(function() params.SortType = Enum.CatalogSortType[sortName] end)
+            pcall(function() params.IncludeOffSale = catalogAdvancedFilters.includeOffSale end)
+            if catalogAdvancedFilters.creatorName ~= "" then
+                pcall(function() params.CreatorName = catalogAdvancedFilters.creatorName end)
+                pcall(function() params.CreatorType = Enum.CreatorType.User end)
+            end
+            local searchOk, pagesOrError = pcall(function() return AvatarEditorService:SearchCatalog(params) end)
+            if not searchOk then
+                searchOk, pagesOrError = pcall(function() return AvatarEditorService:SearchCatalogAsync(params) end)
+            end
+            if not searchOk then
+                emptyText.Text = "Dynamic Head search failed: " .. tostring(pagesOrError)
+                emptyState.Visible = true
+                loading = false
+                return
+            end
+            catalogPages = pagesOrError
+            local pageOk, pageItems = pcall(function() return catalogPages:GetCurrentPage() end)
+            if not pageOk then
+                emptyText.Text = "Could not read Dynamic Head results: " .. tostring(pageItems)
+                emptyState.Visible = true
+                loading = false
+                return
+            end
+            if type(pageItems) == "table" and #pageItems == 0 then
+                emptyText.Text = "The catalog returned no Dynamic Head assets for this search."
+                emptyState.Visible = true
+            end
+        else
+            local params = CatalogSearchParams.new()
+            params.SearchKeyword = currentQuery
+            params.AssetTypes = { currentAssetType }
+            local sortNames = { Relevance = "Relevance", BestSelling = "BestSelling", Popular = "MostPopular", ["Recently Published"] = "RecentlyCreated" }
+            local sortName = sortNames[catalogAdvancedFilters.sortType] or "Relevance"
+            pcall(function() params.SortType = Enum.CatalogSortType[sortName] end)
+            local typeText = tostring(currentAssetType)
+            local filterable = typeText:find("Accessory") or typeText:find("Hat") or typeText:find("Hair") or typeText:find("Shirt") or typeText:find("Pants") or typeText:find("TShirt") or typeText:find("Jacket") or typeText:find("Sweater") or typeText:find("Shorts") or typeText:find("Dress") or typeText:find("Shoe") or typeText:find("DynamicHead")
+            if filterable then
+                pcall(function() params.IncludeOffSale = catalogAdvancedFilters.includeOffSale end)
+                if catalogAdvancedFilters.creatorName ~= "" then
+                    pcall(function() params.CreatorName = catalogAdvancedFilters.creatorName end)
+                    pcall(function() params.CreatorType = Enum.CreatorType.User end)
+                end
+            end
+            catalogPages = AvatarEditorService:SearchCatalog(params)
+        end
+
+        if not catalogPages then loading = false; return end
+        local items = catalogPages:GetCurrentPage()
+        for _, item in ipairs(items) do addItem(item) end
+        scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y)
+        loading = false
+        if searchableTabForEmptyState() then updateSearch() end
+        return
+    end
+
+    if catalogPages then
+        local advanced = pcall(function() catalogPages:AdvanceToNextPageAsync() end)
+        if advanced then
+            local ok, items = pcall(function() return catalogPages:GetCurrentPage() end)
+            if ok and type(items) == "table" then
+                for _, item in ipairs(items) do addItem(item) end
+            end
+        end
+    end
+    scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y)
+    loading = false
+end
+
+local startupSoundService = game:GetService("SoundService")
+local startupMusic = startupSoundService:FindFirstChild("RobCatalogRelaxingMusic")
+if not startupMusic then
+    startupMusic = Instance.new("Sound")
+    startupMusic.Name = "RobCatalogRelaxingMusic"
+    startupMusic.Volume = 0.25
+    startupMusic.Parent = startupSoundService
+end
+local startupTracks = { "9047105533", "9047104336", "9047105108", "9047104571", "9047104411", "9047105584", "9047105702", "9047104752" }
+startupMusic.SoundId = "rbxassetid://" .. startupTracks[math.random(1, #startupTracks)]
+startupMusic.Looped = true
+pcall(function() startupMusic:Play() end)
+
+currentQuery = ""
+loadMore(true)
+updateWearing()
+AutoSaveOutfit()
+buildMainCategories()
+if sharedEnv.__RobCatalogShowWelcome then sharedEnv.__RobCatalogShowWelcome() end
+
+scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+    if currentAssetType == "Music Player" or currentAssetType == "Accessory Studio" then return end
+    if not isSearchableCatalogTab(currentAssetType) then return end
+    if loading then return end
+    if scroll.CanvasPosition.Y >= scroll.AbsoluteCanvasSize.Y - scroll.AbsoluteWindowSize.Y - 150 then
+        loadMore(false)
+    end
+end)
+
+local searchThread = 0
+local function connectTabSearch(box, tabType, layeredOnly)
+    box:GetPropertyChangedSignal("Text"):Connect(function()
+        local function isActive()
+            return currentAssetType == tabType and (not layeredOnly or currentIsLayeredClothingTab)
+        end
+        if not isActive() then return end
+        searchThread += 1
+        local id = searchThread
+        task.wait(0.4)
+        if id ~= searchThread or not isActive() then return end
+        currentQuery = box.Text
+        loadMore(true)
+    end)
+end
+
+connectTabSearch(searchBar, "Anim Packs")
+connectTabSearch(bodyBundleSearchBar, "Body Bundles")
+connectTabSearch(dynamicHeadSearchBar, Enum.AvatarAssetType.DynamicHead)
+for _, layeredType in ipairs(layeredClothingAssetTypes) do
+    connectTabSearch(layeredClothingSearchBar, layeredType, true)
+end
+for _, enumItem in ipairs(Enum.AvatarAssetType:GetEnumItems()) do
+    if enumItem ~= Enum.AvatarAssetType.DynamicHead and not isLayeredClothingAssetType(enumItem) then
+        connectTabSearch(catalogSearchBar, enumItem)
+    end
+end
+
+clearSearchBtn.MouseButton1Click:Connect(function() searchBar.Text = "" end)
+catalogClearSearchBtn.MouseButton1Click:Connect(function() catalogSearchBar.Text = "" end)
+
+local filterButton = Instance.new("ImageButton")
+filterButton.Name = "CatalogAdvancedFilterButton"
+filterButton.Size = UDim2.new(0, 28, 0, 28)
+filterButton.Position = UDim2.new(1, -36, 0, 51)
+filterButton.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+filterButton.Image = "rbxassetid://7964618035"
+filterButton.ScaleType = Enum.ScaleType.Fit
+filterButton.Visible = false
+filterButton.Parent = frame
+Instance.new("UICorner", filterButton).CornerRadius = UDim.new(0, 6)
+
+local filterWindow = Instance.new("Frame")
+filterWindow.Name = "CatalogAdvancedFilterWindow"
+filterWindow.Size = UDim2.new(0, 260, 0, 202)
+filterWindow.Position = UDim2.new(0.5, -130, 0.5, -78)
+filterWindow.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
+filterWindow.Visible = false
+filterWindow.ZIndex = 30
+filterWindow.Parent = frame
+Instance.new("UICorner", filterWindow).CornerRadius = UDim.new(0, 8)
+
+local filterTitle = Instance.new("TextLabel")
+filterTitle.Size = UDim2.new(1, -36, 0, 28)
+filterTitle.Position = UDim2.new(0, 8, 0, 4)
+filterTitle.BackgroundTransparency = 1
+filterTitle.Text = "Catalog Filters"
+filterTitle.TextColor3 = Color3.new(1, 1, 1)
+filterTitle.Font = Enum.Font.GothamBold
+filterTitle.TextSize = 14
+filterTitle.TextXAlignment = Enum.TextXAlignment.Left
+filterTitle.ZIndex = 31
+filterTitle.Parent = filterWindow
+
+local filterClose = Instance.new("TextButton")
+filterClose.Size = UDim2.new(0, 24, 0, 24)
+filterClose.Position = UDim2.new(1, -28, 0, 4)
+filterClose.Text = "×"
+filterClose.TextColor3 = Color3.new(1, 1, 1)
+filterClose.BackgroundColor3 = Color3.fromRGB(65, 65, 65)
+filterClose.ZIndex = 31
+filterClose.Parent = filterWindow
+
+local offSaleToggle = Instance.new("TextButton")
+offSaleToggle.Size = UDim2.new(1, -16, 0, 28)
+offSaleToggle.Position = UDim2.new(0, 8, 0, 36)
+offSaleToggle.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
+offSaleToggle.TextColor3 = Color3.new(1, 1, 1)
+offSaleToggle.Font = Enum.Font.Gotham
+offSaleToggle.TextSize = 12
+offSaleToggle.ZIndex = 31
+offSaleToggle.Parent = filterWindow
+
+local creatorBox = Instance.new("TextBox")
+creatorBox.Size = UDim2.new(1, -16, 0, 28)
+creatorBox.Position = UDim2.new(0, 8, 0, 68)
+creatorBox.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
+creatorBox.TextColor3 = Color3.new(1, 1, 1)
+creatorBox.PlaceholderText = "Creator name (e.g. Roblox)"
+creatorBox.Text = catalogAdvancedFilters.creatorName
+creatorBox.Font = Enum.Font.Gotham
+creatorBox.TextSize = 12
+creatorBox.ClearTextOnFocus = false
+creatorBox.ZIndex = 31
+creatorBox.Parent = filterWindow
+
+local sortButton = Instance.new("TextButton")
+sortButton.Name = "CatalogSortTypeButton"
+sortButton.Size = UDim2.new(1, -16, 0, 28)
+sortButton.Position = UDim2.new(0, 8, 0, 100)
+sortButton.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
+sortButton.TextColor3 = Color3.new(1, 1, 1)
+sortButton.Font = Enum.Font.Gotham
+sortButton.TextSize = 12
+sortButton.ZIndex = 31
+sortButton.Parent = filterWindow
+
+local sortOptions = { "Relevance", "BestSelling", "Popular", "Recently Published" }
+local function updateSortButton()
+    sortButton.Text = "Sort: " .. tostring(catalogAdvancedFilters.sortType or "Relevance")
+end
+updateSortButton()
+sortButton.MouseButton1Click:Connect(function()
+    local current = table.find(sortOptions, catalogAdvancedFilters.sortType) or 1
+    catalogAdvancedFilters.sortType = sortOptions[(current % #sortOptions) + 1]
+    updateSortButton()
+end)
+
+local applyFilterButton = Instance.new("TextButton")
+applyFilterButton.Size = UDim2.new(1, -16, 0, 28)
+applyFilterButton.Position = UDim2.new(0, 8, 0, 146)
+applyFilterButton.BackgroundColor3 = Color3.fromRGB(80, 120, 180)
+applyFilterButton.TextColor3 = Color3.new(1, 1, 1)
+applyFilterButton.Text = "Apply"
+applyFilterButton.Font = Enum.Font.GothamBold
+applyFilterButton.TextSize = 12
+applyFilterButton.ZIndex = 31
+applyFilterButton.Parent = filterWindow
+
+local function refreshFilterVisibility()
+    local typeText = tostring(currentAssetType)
+    local filterable = typeText:find("Accessory") or typeText:find("Hat") or typeText:find("Hair") or typeText:find("Shirt") or typeText:find("Pants") or typeText:find("TShirt") or typeText:find("Jacket") or typeText:find("Sweater") or typeText:find("Shorts") or typeText:find("Dress") or typeText:find("Shoe") or typeText:find("DynamicHead")
+    filterButton.Visible = filterable ~= nil or currentAssetType == "Anim Packs" or currentAssetType == "Body Bundles" or currentIsLayeredClothingTab
+    if not filterButton.Visible then filterWindow.Visible = false end
+    offSaleToggle.Text = "Include Offsale: " .. (catalogAdvancedFilters.includeOffSale and "ON" or "OFF")
+end
+
+filterButton.MouseButton1Click:Connect(function()
+    refreshFilterVisibility()
+    filterWindow.Visible = not filterWindow.Visible
+    if filterWindow.Visible and currentAssetType == "Anim Packs" and creatorBox.Text == "" then
+        creatorBox.PlaceholderText = "Creator (type Roblox for Roblox packs)"
+    else
+        creatorBox.PlaceholderText = "Creator name (e.g. Roblox)"
+    end
+end)
+filterClose.MouseButton1Click:Connect(function() filterWindow.Visible = false end)
+offSaleToggle.MouseButton1Click:Connect(function()
+    catalogAdvancedFilters.includeOffSale = not catalogAdvancedFilters.includeOffSale
+    refreshFilterVisibility()
+end)
+applyFilterButton.MouseButton1Click:Connect(function()
+    catalogAdvancedFilters.creatorName = creatorBox.Text:gsub("^%s+", ""):gsub("%s+$", "")
+    filterWindow.Visible = false
+    loadMore(true)
+end)
+
+task.spawn(function()
+    while frame.Parent do
+        refreshFilterVisibility()
+        task.wait(0.25)
+    end
+end)
+
+local uiSoundService = game:GetService("SoundService")
+local hoverUiSound = uiSoundService:FindFirstChild("RobCatalogHoverSound") or Instance.new("Sound")
+hoverUiSound.Name = "RobCatalogHoverSound"
+hoverUiSound.SoundId = "rbxassetid://876939830"
+hoverUiSound.Volume = 0.35
+hoverUiSound.Parent = uiSoundService
+
+local clickUiSound = uiSoundService:FindFirstChild("RobCatalogClickSound") or Instance.new("Sound")
+clickUiSound.Name = "RobCatalogClickSound"
+clickUiSound.SoundId = "rbxassetid://6042054037"
+clickUiSound.Volume = 0.45
+clickUiSound.Parent = uiSoundService
+
+local function bindButtonSounds(obj)
+    if not obj:IsA("GuiButton") or obj:GetAttribute("RobCatalogSoundsBound") then return end
+    obj:SetAttribute("RobCatalogSoundsBound", true)
+    obj.MouseEnter:Connect(function()
+        pcall(function()
+            hoverUiSound:Stop()
+            hoverUiSound:Play()
+        end)
+    end)
+    obj.Activated:Connect(function()
+        pcall(function()
+            clickUiSound:Stop()
+            clickUiSound:Play()
+        end)
+    end)
+end
+
+for _, obj in ipairs(gui:GetDescendants()) do bindButtonSounds(obj) end
+gui.DescendantAdded:Connect(bindButtonSounds)
+
+local dragging, dragInput, dragStart, startPos
+local function update(input)
+    local delta = input.Position - dragStart
+    frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+end
+frame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 and frame.Visible then
+        dragging = true
+        dragStart = input.Position
+        startPos = frame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+frame.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement then
+        dragInput = input
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        update(input)
+    end
+end)
+
+-- FIX: declared BEFORE closures (was broken in original — scope bug)
+local minimized = false
+
+local minimizeBtn = Instance.new("TextButton")
+minimizeBtn.Size = UDim2.new(0, 50, 0, 50)
+minimizeBtn.Position = UDim2.new(0, 20, 1, -70)
+minimizeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+minimizeBtn.Text = "Zyn"
+minimizeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+minimizeBtn.Font = Enum.Font.GothamBold
+minimizeBtn.TextSize = 18
+minimizeBtn.Visible = false
+minimizeBtn.Parent = gui
+
+local minimizeCorner = Instance.new("UICorner", minimizeBtn)
+minimizeCorner.CornerRadius = UDim.new(1, 0)
+
+minimizeBtn.MouseEnter:Connect(function()
+    minimizeBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+end)
+minimizeBtn.MouseLeave:Connect(function()
+    minimizeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+end)
+minimizeBtn.MouseButton1Click:Connect(function()
+    minimized = false
+    frame.Visible = true
+    minimizeBtn.Visible = false
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+    minimized = true
+    frame.Visible = false
+    minimizeBtn.Visible = true
+end)
+
+local draggingMin, dragInputMin, dragStartMin, startPosMin
+local function updateMin(input)
+    local delta = input.Position - dragStartMin
+    minimizeBtn.Position = UDim2.new(startPosMin.X.Scale, startPosMin.X.Offset + delta.X, startPosMin.Y.Scale, startPosMin.Y.Offset + delta.Y)
+end
+minimizeBtn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        draggingMin = true
+        dragStartMin = input.Position
+        startPosMin = minimizeBtn.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                draggingMin = false
+            end
+        end)
+    end
+end)
+minimizeBtn.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement then
+        dragInputMin = input
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInputMin and draggingMin then
+        updateMin(input)
+    end
+end)
+
+player.CharacterAdded:Connect(function(character)
+    if sharedEnv.__RobCatalogRunGeneration ~= thisRunGeneration then return end
+    restoreGeneration += 1
+    isRestoringOutfit = false
+    updateAnimPackRig(character)
+    character:WaitForChild("Humanoid")
+    currentAssetType = nil
+    currentIsLayeredClothingTab = false
+    updateSearchControls()
+    buildMainCategories()
+    task.wait(0.7)
+    if player.Character ~= character then return end
+    local head = character:FindFirstChild("Head")
+    if head then
+        if sharedEnv.__RobCatalogOriginalHeadPart then
+            sharedEnv.__RobCatalogOriginalHeadPart:Destroy()
+        end
+        sharedEnv.__RobCatalogOriginalHeadPart = head:Clone()
+        sharedEnv.__RobCatalogOriginalHeadPart.Name = "Head"
+        local mesh = head:FindFirstChildOfClass("SpecialMesh")
+        originalHeadMesh = mesh and mesh:Clone() or nil
+    end
+    updateWearing()
+    if Settings.AutoLoad and AutoSavedOutfit then
+        local saved = AutoSavedOutfit
+        LoadSavedOutfit(saved)
+        task.delay(1.1, function()
+            if sharedEnv.__RobCatalogRunGeneration ~= thisRunGeneration or player.Character ~= character then return end
+            local liveHumanoid = character:FindFirstChildOfClass("Humanoid")
+            local savedRequiresR15 = saved.RigType == "R15" or saved.DynamicHead ~= nil or saved.BodyBundleState ~= nil or (type(saved.LayeredItems) == "table" and #saved.LayeredItems > 0)
+            if savedRequiresR15 and (not liveHumanoid or liveHumanoid.RigType ~= Enum.HumanoidRigType.R15) then return end
+            if saved.AnimationSlots and restoreSavedAnimationSlots then
+                restoreSavedAnimationSlots(saved.AnimationSlots)
+            end
+            if saved.BodyBundleState and saved.BodyBundleState.Id then
+                bodyBundleAutoRestoreState = saved.BodyBundleState
+                for group, enabled in pairs(saved.BodyBundleState.Selected or {}) do
+                    bodyBundleSelected[group] = enabled == true
+                end
+                bodyBundleHipHeight = tonumber(saved.BodyBundleState.HipHeight) or bodyBundleHipHeight
+                openBodyBundlesTab({ Id = saved.BodyBundleState.Id, Name = "Restoring saved body bundle" }, true)
+            end
+        end)
+    end
+end)
